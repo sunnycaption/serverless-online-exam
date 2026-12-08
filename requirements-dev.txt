@@ -1,0 +1,29 @@
+# Development, test and tooling dependencies.
+# None of these are deployed to Lambda; see requirements.txt.
+
+# Test runner and coverage.
+pytest==8.3.4
+pytest-cov==6.0.0
+
+# Cross-validates the hand-written JWT implementation in src/common/jwt_auth.py
+# against an independent library, in both directions. Used by the tests only;
+# the application never imports it.
+PyJWT==2.10.1
+
+# Used by tests/integration/test_live_api.py to drive the deployed API.
+requests==2.32.3
+
+# Parses the CloudFormation template in infra/validate_template.py.
+PyYAML==6.0.2
+
+# Load testing.
+locust==2.32.5
+
+# Optional: only needed for ad-hoc scripting against AWS from your machine.
+# Lambda supplies its own boto3, so this version does not affect production.
+boto3==1.35.92
+
+# Optional stronger password hashing. src/common/passwords.py uses it
+# automatically when importable and falls back to PBKDF2 otherwise. Installing
+# it here does NOT put it in the Lambda package; that would need a layer.
+bcrypt==4.2.1

@@ -1,0 +1,10 @@
+# Runtime requirements for the Lambda functions: none.
+#
+# This is not an oversight. The functions import only the Python standard
+# library plus boto3, which the AWS Lambda python3.12 runtime already provides.
+# That is what lets infra/package.sh build a 21 KB zip with no pip step, no
+# Lambda layer and no container image, which matters a great deal when the
+# whole deployment has to happen inside a short Learner Lab session.
+#
+# Anything added here would need a layer or a vendored build, so think twice.
+# Development and test dependencies live in requirements-dev.txt.
