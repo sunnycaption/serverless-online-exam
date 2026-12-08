@@ -1,0 +1,118 @@
+# Local development, test and load-generation services.
+#
+# No LocalStack service is defined. That was a deliberate decision, not an
+# omission: see docs/docker-guide.md. In short, the risky parts of this system
+# are IAM permissions, reserved concurrency and API Gateway throttling, and a
+# local emulator reproduces none of them, so it would give false confidence
+# while adding a large dependency. The in-memory fakes in tests/fakes.py cover
+# the logic, and real AWS covers the integration.
+
+services:
+
+  # Default service: run the offline test suite.
+  tests:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: serverless-online-exam-dev:latest
+    container_name: exam-tests
+    environment:
+      PYTHONPATH: /app/src
+      LOG_LEVEL: CRITICAL
+    volumes:
+      # Mounted read-write so pytest can write its cache, but the image already
+      # contains a copy, so the container also works without the mount.
+      - ./:/app
+    command: ["pytest", "tests/unit", "-q"]
+
+  # Build the Lambda deployment zips inside the container, so the artefacts do
+  # not depend on the host having zip installed.
+  package:
+    image: serverless-online-exam-dev:latest
+    container_name: exam-package
+    depends_on:
+      tests:
+        condition: service_completed_successfully
+    volumes:
+      - ./:/app
+    command: ["bash", "infra/package.sh"]
+
+  # Validate the CloudFormation template offline.
+  validate:
+    image: serverless-online-exam-dev:latest
+    container_name: exam-validate
+    volumes:
+      - ./:/app
+    command: ["python", "infra/validate_template.py"]
+
+  # Locust web UI for interactive load tests.
+  # Start with:  docker compose --profile load up locust
+  # Then open:   http://localhost:8089
+  locust:
+    image: serverless-online-exam-dev:latest
+    container_name: exam-locust
+    profiles: ["load"]
+    ports:
+      - "8089:8089"
+    environment:
+      # API_BASE_URL must point at the deployed stage, for example
+      # https://abc123.execute-api.us-east-1.amazonaws.com/dev
+      API_BASE_URL: "${API_BASE_URL:-}"
+      EXAM_ID: "${EXAM_ID:-}"
+      LOCUST_PASSWORD: "${LOCUST_PASSWORD:-LoadTest!2026}"
+    volumes:
+      - ./load-tests:/app/load-tests
+      - ./load-tests/results:/app/load-tests/results
+    working_dir: /app
+    command:
+      - locust
+      - -f
+      - load-tests/locustfile.py
+      - --host
+      - "${API_BASE_URL:-http://localhost}"
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:8089/"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+    restart: "no"
+
+  # Headless load test; writes CSV results for load-tests/analyze_results.py.
+  # docker compose --profile load run --rm loadtest
+  loadtest:
+    image: serverless-online-exam-dev:latest
+    container_name: exam-loadtest
+    profiles: ["load"]
+    environment:
+      API_BASE_URL: "${API_BASE_URL:-}"
+      EXAM_ID: "${EXAM_ID:-}"
+      LOCUST_PASSWORD: "${LOCUST_PASSWORD:-LoadTest!2026}"
+      USERS: "${USERS:-200}"
+      SPAWN_RATE: "${SPAWN_RATE:-20}"
+      RUN_TIME: "${RUN_TIME:-5m}"
+    volumes:
+      - ./load-tests:/app/load-tests
+      - ./load-tests/results:/app/load-tests/results
+    working_dir: /app
+    command: ["bash", "load-tests/run-load-test.sh"]
+
+  # Interactive shell for ad-hoc work.
+  # docker compose run --rm shell
+  shell:
+    image: serverless-online-exam-dev:latest
+    container_name: exam-shell
+    profiles: ["tools"]
+    environment:
+      PYTHONPATH: /app/src
+      # Credentials are passed through from the host shell, never baked in.
+      AWS_ACCESS_KEY_ID: "${AWS_ACCESS_KEY_ID:-}"
+      AWS_SECRET_ACCESS_KEY: "${AWS_SECRET_ACCESS_KEY:-}"
+      AWS_SESSION_TOKEN: "${AWS_SESSION_TOKEN:-}"
+      AWS_REGION: "${AWS_REGION:-us-east-1}"
+      API_BASE_URL: "${API_BASE_URL:-}"
+    volumes:
+      - ./:/app
+    command: ["bash"]
+    stdin_open: true
+    tty: true

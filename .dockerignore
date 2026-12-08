@@ -1,0 +1,32 @@
+# Keep the build context small and never ship secrets or local state into an image.
+.git
+.gitignore
+.venv
+venv
+env
+__pycache__
+*.py[cod]
+*.egg-info
+.pytest_cache
+.mypy_cache
+.ruff_cache
+.coverage
+htmlcov
+build/
+dist/
+# Secrets and local credentials: these must never enter an image layer, because
+# layers persist even if a later layer deletes the file.
+.env
+.env.*
+aws-creds.*
+*.pem
+*.key
+# Large or machine-specific artefacts.
+evidence/**/*.png
+evidence/**/*.jpg
+evidence/**/*.mp4
+load-tests/results/
+*.log
+.DS_Store
+.idea
+.vscode
