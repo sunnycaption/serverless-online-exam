@@ -1,0 +1,231 @@
+#!/usr/bin/env python3
+"""Create exam-taker accounts and cache their tokens before a load test.
+
+Why this exists, and why the load test does not just log in:
+
+Login runs PBKDF2 at 210,000 iterations, which is CPU bound and deliberately
+slow. If the load test logged in, the auth function (reserved concurrency 5)
+would saturate first and every measurement would describe password hashing
+rather than the exam submission path we are trying to measure. Real students
+also log in once and then sit the exam, so logging in inside the load loop
+would not be realistic either.
+
+So: seed accounts here, once, at a gentle rate; cache the bearer tokens; and
+let the load test spend its whole budget on /start and /submit.
+
+Usage:
+  export API_BASE_URL=https://abc123.execute-api.us-east-1.amazonaws.com/dev
+  python3 load-tests/seed_users.py --users 250 --exam-admin-email admin@example.com
+"""
+import argparse
+import json
+import os
+import random
+import string
+import sys
+import time
+from concurrent.futures import ThreadPoolExecutor, as_completed
+
+try:
+    import requests
+except ImportError:
+    sys.exit("requests is required: pip install -r requirements-dev.txt")
+
+DEFAULT_PASSWORD = os.environ.get("LOCUST_PASSWORD", "LoadTest!2026")
+TOKENS_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "tokens.json")
+
+QUESTION_BANK = [
+    ("Which AWS service runs code without managing servers?",
+     ["AWS Lambda", "Amazon EC2", "Amazon ECS", "AWS Batch"], 0),
+    ("Which service is a managed NoSQL key-value database?",
+     ["Amazon RDS", "Amazon DynamoDB", "Amazon Redshift", "Amazon Neptune"], 1),
+    ("Which service decouples a producer from a consumer with a queue?",
+     ["Amazon SNS", "Amazon SQS", "Amazon SES", "AWS Step Functions"], 1),
+    ("Which service stores objects and serves them over HTTPS?",
+     ["Amazon EBS", "Amazon EFS", "Amazon S3", "Amazon FSx"], 2),
+    ("Which service collects metrics, logs and alarms?",
+     ["AWS Config", "Amazon CloudWatch", "AWS CloudTrail", "AWS X-Ray"], 1),
+    ("What is the maximum timeout of a Lambda function?",
+     ["30 seconds", "5 minutes", "15 minutes", "1 hour"], 2),
+    ("Which HTTP status does API Gateway return when a request is throttled?",
+     ["401", "403", "429", "503"], 2),
+    ("What does a DynamoDB write request unit cover?",
+     ["Up to 1 KB", "Up to 4 KB", "Up to 64 KB", "Up to 400 KB"], 0),
+    ("Which SQS feature moves repeatedly failing messages aside?",
+     ["Long polling", "Dead-letter queue", "Visibility timeout", "FIFO ordering"], 1),
+    ("What does Lambda reserved concurrency do?",
+     ["Pre-warms containers", "Caps and guarantees concurrent executions",
+      "Increases memory", "Enables VPC access"], 1),
+]
+
+
+def api(base, path):
+    return "%s%s" % (base.rstrip("/"), path)
+
+
+def random_suffix(length=8):
+    return "".join(random.choices(string.ascii_lowercase + string.digits, k=length))
+
+
+def create_one(base, index, password, run_tag):
+    email = "load-%s-%04d@example.com" % (run_tag, index)
+    session = requests.Session()
+    try:
+        created = session.post(
+            api(base, "/auth/register"),
+            json={"email": email, "password": password,
+                  "fullName": "Load Test Student %04d" % index, "role": "student"},
+            timeout=30,
+        )
+        if created.status_code not in (201, 409):
+            return None, "register %s: %s" % (created.status_code, created.text[:120])
+        logged_in = session.post(
+            api(base, "/auth/login"), json={"email": email, "password": password}, timeout=30
+        )
+        if logged_in.status_code != 200:
+            return None, "login %s: %s" % (logged_in.status_code, logged_in.text[:120])
+        return {"email": email, "token": logged_in.json()["accessToken"]}, None
+    except requests.RequestException as exc:
+        return None, "network: %s" % exc
+    finally:
+        session.close()
+
+
+def ensure_exam(base, admin_email, password, questions, title, admin_code):
+    """Create an admin, an exam with a question bank, and publish it.
+
+    Creating the admin needs the registration code from SSM:
+      aws ssm get-parameter --name /<project>/<stage>/admin-code \
+          --with-decryption --query Parameter.Value --output text
+    """
+    session = requests.Session()
+    session.post(
+        api(base, "/auth/register"),
+        json={"email": admin_email, "password": password,
+              "fullName": "Load Test Admin", "role": "admin",
+              "adminCode": admin_code},
+        timeout=30,
+    )
+    logged_in = session.post(
+        api(base, "/auth/login"), json={"email": admin_email, "password": password}, timeout=30
+    )
+    if logged_in.status_code != 200:
+        sys.exit("could not log in as admin: %s %s" % (logged_in.status_code, logged_in.text[:200]))
+    headers = {"Authorization": "Bearer %s" % logged_in.json()["accessToken"]}
+
+    created = session.post(
+        api(base, "/exams"),
+        json={"title": title, "description": "Generated for load testing",
+              "durationMinutes": 120, "passScore": 50, "maxAttempts": 1,
+              "shuffleQuestions": True, "shuffleOptions": True},
+        headers=headers, timeout=30,
+    )
+    if created.status_code != 201:
+        sys.exit("could not create the exam: %s %s" % (created.status_code, created.text[:200]))
+    exam_id = created.json()["exam"]["examId"]
+
+    payload = []
+    for position in range(questions):
+        text, options, answer = QUESTION_BANK[position % len(QUESTION_BANK)]
+        payload.append({
+            "text": "Q%02d. %s" % (position + 1, text),
+            "options": list(options),
+            "answerIndex": answer,
+            "points": 1,
+        })
+    # The API accepts at most 100 questions per request.
+    for offset in range(0, len(payload), 100):
+        added = session.post(
+            api(base, "/exams/%s/questions" % exam_id),
+            json={"questions": payload[offset:offset + 100]}, headers=headers, timeout=60,
+        )
+        if added.status_code != 201:
+            sys.exit("could not add questions: %s %s" % (added.status_code, added.text[:200]))
+
+    published = session.post(
+        api(base, "/exams/%s/status" % exam_id), json={"status": "published"},
+        headers=headers, timeout=30,
+    )
+    if published.status_code != 200:
+        sys.exit("could not publish: %s %s" % (published.status_code, published.text[:200]))
+    session.close()
+    return exam_id
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--base-url", default=os.environ.get("API_BASE_URL", ""))
+    parser.add_argument("--users", type=int, default=250)
+    parser.add_argument("--questions", type=int, default=20)
+    parser.add_argument("--concurrency", type=int, default=4,
+                        help="Parallel seeding requests. Keep this low: the auth function "
+                             "has reserved concurrency 5 and seeding is not the thing "
+                             "being measured.")
+    parser.add_argument("--password", default=DEFAULT_PASSWORD)
+    parser.add_argument("--exam-admin-email", default="loadtest-admin@example.com")
+    parser.add_argument("--admin-code", default=os.environ.get("ADMIN_REGISTRATION_CODE", ""),
+                        help="Administrator registration code from SSM. Needed only when "
+                             "this script has to create the admin account.")
+    parser.add_argument("--exam-id", default="", help="Reuse an existing published exam.")
+    parser.add_argument("--title", default="Load Test Exam")
+    args = parser.parse_args()
+
+    if not args.base_url:
+        sys.exit("set API_BASE_URL or pass --base-url")
+
+    run_tag = random_suffix(6)
+    print("Seeding against %s" % args.base_url)
+
+    exam_id = args.exam_id
+    if exam_id:
+        print("Reusing exam %s" % exam_id)
+    else:
+        if not args.admin_code:
+            sys.exit(
+                "An administrator account is needed to create the exam, and admin\n"
+                "registration is gated. Supply the code with --admin-code or\n"
+                "ADMIN_REGISTRATION_CODE, retrieved with:\n"
+                "  aws ssm get-parameter --name /<project>/<stage>/admin-code \\\n"
+                "      --with-decryption --query Parameter.Value --output text\n"
+                "Alternatively pass --exam-id to reuse an exam that already exists."
+            )
+        exam_id = ensure_exam(args.base_url, args.exam_admin_email, args.password,
+                              args.questions, args.title, args.admin_code)
+        print("Created and published exam %s with %d questions" % (exam_id, args.questions))
+
+    print("Creating %d students at concurrency %d ..." % (args.users, args.concurrency))
+    started = time.time()
+    tokens = []
+    errors = []
+    with ThreadPoolExecutor(max_workers=args.concurrency) as pool:
+        futures = [
+            pool.submit(create_one, args.base_url, index, args.password, run_tag)
+            for index in range(args.users)
+        ]
+        for done, future in enumerate(as_completed(futures), 1):
+            record, error = future.result()
+            if record:
+                tokens.append(record)
+            else:
+                errors.append(error)
+            if done % 25 == 0 or done == args.users:
+                print("  %d/%d  ok=%d failed=%d  %.0fs"
+                      % (done, args.users, len(tokens), len(errors), time.time() - started))
+
+    with open(TOKENS_PATH, "w", encoding="utf-8") as handle:
+        json.dump({"baseUrl": args.base_url, "examId": exam_id, "runTag": run_tag,
+                   "createdAt": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+                   "tokens": tokens}, handle, indent=2)
+
+    print("\nWrote %d tokens to %s" % (len(tokens), TOKENS_PATH))
+    if errors:
+        print("%d failures; first few:" % len(errors))
+        for error in errors[:5]:
+            print("  %s" % error)
+    print("\nNow run:")
+    print("  export EXAM_ID=%s" % exam_id)
+    print("  bash load-tests/run-load-test.sh")
+
+
+if __name__ == "__main__":
+    main()

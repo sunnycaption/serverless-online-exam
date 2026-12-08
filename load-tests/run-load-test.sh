@@ -1,0 +1,85 @@
+#!/usr/bin/env bash
+# Headless load test with CSV output for the report.
+#
+# Prerequisites:
+#   export API_BASE_URL=https://....execute-api.us-east-1.amazonaws.com/dev
+#   python3 load-tests/seed_users.py --users 250
+#
+# Usage:
+#   bash load-tests/run-load-test.sh                 # one run at USERS
+#   USERS=500 RUN_TIME=5m bash load-tests/run-load-test.sh
+#   SWEEP=1 bash load-tests/run-load-test.sh         # 200, 500 and 1000 in sequence
+#
+# COST WARNING: a sweep sends on the order of tens of thousands of requests.
+# Read docs/cost-estimation.md and get agreement before running the 1,000-user
+# step. The dominant cost is API Gateway requests, not Lambda duration.
+set -euo pipefail
+
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+RESULTS="${ROOT}/load-tests/results"
+BASE_URL="${API_BASE_URL:-}"
+USERS="${USERS:-200}"
+SPAWN_RATE="${SPAWN_RATE:-20}"
+RUN_TIME="${RUN_TIME:-5m}"
+SWEEP="${SWEEP:-0}"
+
+[[ -n "${BASE_URL}" ]] || { echo "ERROR: set API_BASE_URL first." >&2; exit 1; }
+command -v locust >/dev/null 2>&1 || { echo "ERROR: locust not installed. pip install -r requirements-dev.txt" >&2; exit 1; }
+[[ -f "${ROOT}/load-tests/tokens.json" ]] || { echo "ERROR: run load-tests/seed_users.py first." >&2; exit 1; }
+
+mkdir -p "${RESULTS}"
+
+one_run() {
+  local users="$1" spawn="$2" duration="$3"
+  local stamp; stamp="$(date -u '+%Y%m%dT%H%M%SZ')"
+  local prefix="${RESULTS}/u${users}-${stamp}"
+
+  echo
+  echo "=============================================================="
+  echo " Load test: ${users} simulated users, spawn ${spawn}/s, ${duration}"
+  echo " Target:    ${BASE_URL}"
+  echo " Started:   $(date -u '+%Y-%m-%dT%H:%M:%SZ') UTC"
+  echo " Output:    ${prefix}*"
+  echo "=============================================================="
+
+  # --csv-full-history records a time series, not just final totals, which is
+  # what makes the throttling onset visible in the report.
+  locust -f "${ROOT}/load-tests/locustfile.py" \
+    --headless \
+    --host "${BASE_URL}" \
+    --users "${users}" \
+    --spawn-rate "${spawn}" \
+    --run-time "${duration}" \
+    --csv "${prefix}" \
+    --csv-full-history \
+    --html "${prefix}.html" \
+    --exit-code-on-error 0 \
+    2>&1 | tee "${prefix}.log"
+
+  echo "Finished: $(date -u '+%Y-%m-%dT%H:%M:%SZ') UTC"
+
+  if command -v aws >/dev/null 2>&1; then
+    echo
+    echo "--- CloudWatch cross-check (last 15 minutes) ---"
+    python3 "${ROOT}/load-tests/fetch_cloudwatch.py" --minutes 15 \
+      --output "${prefix}-cloudwatch.json" || echo "(CloudWatch fetch skipped)"
+  fi
+
+  echo
+  echo "Cooling down 60s so the grading queue drains before the next step ..."
+  sleep 60
+}
+
+if [[ "${SWEEP}" == "1" ]]; then
+  echo "Sweep mode: 200 -> 500 -> 1000 simulated users."
+  echo "Each step is followed by a cooldown. Total time is roughly 25 minutes."
+  one_run 200 20 "${RUN_TIME}"
+  one_run 500 50 "${RUN_TIME}"
+  one_run 1000 100 "${RUN_TIME}"
+else
+  one_run "${USERS}" "${SPAWN_RATE}" "${RUN_TIME}"
+fi
+
+echo
+echo "All runs complete. Build the report table with:"
+echo "  python3 load-tests/analyze_results.py load-tests/results"

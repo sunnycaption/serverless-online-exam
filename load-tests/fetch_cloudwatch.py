@@ -1,0 +1,157 @@
+#!/usr/bin/env python3
+"""Pull the CloudWatch metrics that corroborate a load test.
+
+Locust reports what the client saw. CloudWatch reports what AWS did. The report
+needs both, because a 429 at the client could come from API Gateway throttling
+or from Lambda reserved concurrency, and only the server-side metrics tell them
+apart.
+
+Usage:
+  python3 load-tests/fetch_cloudwatch.py --minutes 15
+  python3 load-tests/fetch_cloudwatch.py --minutes 15 --output run-cloudwatch.json
+"""
+import argparse
+import datetime
+import json
+import os
+import sys
+
+try:
+    import boto3
+except ImportError:
+    sys.exit("boto3 is required: pip install -r requirements-dev.txt")
+
+PROJECT = os.environ.get("PROJECT_NAME", "serverless-online-exam")
+STAGE = os.environ.get("STAGE", "dev")
+
+
+def metric(namespace, name, dimensions, statistic="Sum"):
+    return {
+        "Namespace": namespace,
+        "MetricName": name,
+        "Dimensions": [{"Name": key, "Value": value} for key, value in dimensions.items()],
+        "Statistic": statistic,
+    }
+
+
+def build_queries():
+    api_dimensions = {"ApiName": "%s-%s-api" % (PROJECT, STAGE), "Stage": STAGE}
+    queries = []
+    for short, function in (("sub", "submissions"), ("grad", "grading"), ("auth", "auth")):
+        name = "%s-%s-%s" % (PROJECT, STAGE, function)
+        for label, statistic in (("Invocations", "Sum"), ("Throttles", "Sum"),
+                                 ("Errors", "Sum"), ("ConcurrentExecutions", "Maximum"),
+                                 ("Duration", "Average")):
+            queries.append(("%s_%s" % (short, label),
+                            metric("AWS/Lambda", label, {"FunctionName": name}, statistic)))
+        queries.append(("%s_DurationP95" % short,
+                        metric("AWS/Lambda", "Duration", {"FunctionName": name}, "p95")))
+    for label in ("Count", "4XXError", "5XXError"):
+        queries.append(("api_%s" % label, metric("AWS/ApiGateway", label, api_dimensions, "Sum")))
+    queries.append(("api_Latency", metric("AWS/ApiGateway", "Latency", api_dimensions, "p95")))
+    for short, queue in (("q", "grading"), ("dlq", "grading-dlq")):
+        name = "%s-%s-%s" % (PROJECT, STAGE, queue)
+        for label in ("ApproximateNumberOfMessagesVisible", "ApproximateAgeOfOldestMessage"):
+            queries.append(("%s_%s" % (short, label),
+                            metric("AWS/SQS", label, {"QueueName": name}, "Maximum")))
+    queries.append(("q_sent", metric("AWS/SQS", "NumberOfMessagesSent",
+                                     {"QueueName": "%s-%s-grading" % (PROJECT, STAGE)})))
+    return queries
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--minutes", type=int, default=15)
+    parser.add_argument("--period", type=int, default=60)
+    parser.add_argument("--output", default="")
+    parser.add_argument("--region", default=os.environ.get("AWS_REGION", "us-east-1"))
+    args = parser.parse_args()
+
+    client = boto3.client("cloudwatch", region_name=args.region)
+    end = datetime.datetime.now(datetime.timezone.utc)
+    start = end - datetime.timedelta(minutes=args.minutes)
+
+    collected = {}
+    for label, spec in build_queries():
+        try:
+            response = client.get_metric_statistics(
+                Namespace=spec["Namespace"], MetricName=spec["MetricName"],
+                Dimensions=spec["Dimensions"], StartTime=start, EndTime=end,
+                Period=args.period,
+                Statistics=[spec["Statistic"]] if not spec["Statistic"].startswith("p") else [],
+                ExtendedStatistics=[spec["Statistic"]] if spec["Statistic"].startswith("p") else [],
+            )
+        except Exception as exc:  # noqa: BLE001
+            collected[label] = {"error": str(exc)[:160]}
+            continue
+        points = sorted(response.get("Datapoints", []), key=lambda p: p["Timestamp"])
+        key = spec["Statistic"]
+        values = [
+            point.get(key) if not key.startswith("p") else point["ExtendedStatistics"][key]
+            for point in points
+        ]
+        values = [v for v in values if v is not None]
+        collected[label] = {
+            "statistic": key,
+            "points": len(values),
+            "sum": round(sum(values), 2) if values else 0,
+            "max": round(max(values), 2) if values else 0,
+            "mean": round(sum(values) / len(values), 2) if values else 0,
+            "series": [[point["Timestamp"].strftime("%H:%M"), round(value, 2)]
+                       for point, value in zip(points, values)],
+        }
+
+    print("=" * 78)
+    print(" CloudWatch, last %d minutes, region %s" % (args.minutes, args.region))
+    print(" Window: %s to %s UTC" % (start.strftime("%H:%M:%S"), end.strftime("%H:%M:%S")))
+    print("=" * 78)
+
+    def show(label, title, field="sum", unit=""):
+        entry = collected.get(label, {})
+        if "error" in entry:
+            print("  %-40s unavailable (%s)" % (title, entry["error"][:40]))
+        else:
+            print("  %-40s %s%s" % (title, entry.get(field, 0), unit))
+
+    print("\n Submissions function (reserved concurrency 10)")
+    show("sub_Invocations", "invocations")
+    show("sub_Throttles", "THROTTLES")
+    show("sub_Errors", "errors")
+    show("sub_ConcurrentExecutions", "peak concurrent executions", "max")
+    show("sub_Duration", "mean duration", "mean", " ms")
+    show("sub_DurationP95", "p95 duration", "max", " ms")
+
+    print("\n API Gateway")
+    show("api_Count", "requests")
+    show("api_4XXError", "4XX (includes 429 from the stage throttle)")
+    show("api_5XXError", "5XX")
+    show("api_Latency", "p95 latency", "max", " ms")
+
+    print("\n Grading")
+    show("grad_Invocations", "worker invocations")
+    show("grad_Errors", "worker errors")
+    show("grad_Throttles", "worker throttles")
+    show("q_sent", "messages queued")
+    show("q_ApproximateAgeOfOldestMessage", "worst queue backlog", "max", " s")
+    show("dlq_ApproximateNumberOfMessagesVisible", "DEAD LETTERS", "max")
+
+    invocations = collected.get("sub_Invocations", {}).get("sum", 0)
+    throttles = collected.get("sub_Throttles", {}).get("sum", 0)
+    offered = invocations + throttles
+    print("\n Server-side throttle rate for the submissions function:")
+    if offered:
+        print("   %d throttled of %d offered = %.2f%%" % (throttles, offered, 100.0 * throttles / offered))
+    else:
+        print("   no data in this window")
+
+    if args.output:
+        with open(args.output, "w", encoding="utf-8") as handle:
+            json.dump({"region": args.region,
+                       "window": {"start": start.isoformat(), "end": end.isoformat()},
+                       "metrics": collected}, handle, indent=2)
+        print("\n Wrote %s" % args.output)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
