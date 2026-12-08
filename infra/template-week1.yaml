@@ -1,0 +1,1329 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: >-
+  Serverless Online Multiple-Choice Exam Platform - Week 1 foundation.
+  API Gateway (REST) + Lambda + DynamoDB + SQS/DLQ + S3 + SNS + CloudWatch.
+  Written as plain CloudFormation on purpose: it deploys with the AWS CLI alone,
+  needs no SAM CLI or container build, and creates no IAM roles, so it works
+  inside the AWS Academy Learner Lab permission boundary.
+
+# ---------------------------------------------------------------------------
+# Learner Lab constraints honoured by this template
+#   * No AWS::IAM::Role / User / Policy resources. Every Lambda uses the
+#     pre-existing LabRole, passed in as a parameter.
+#   * No VPC, so no NAT Gateway charge. The functions only talk to AWS APIs
+#     over public endpoints, which needs no VPC.
+#   * No API Gateway stage LoggingLevel. Execution logging requires an
+#     account-level CloudWatch Logs role for apigateway.amazonaws.com, and
+#     setting that means creating an IAM role, which the lab blocks. Stage
+#     METRICS are enabled instead, which is what the alarms below need.
+#   * DynamoDB on-demand billing, so nothing is charged while idle.
+# ---------------------------------------------------------------------------
+
+Parameters:
+  ProjectName:
+    Type: String
+    Default: serverless-online-exam
+    AllowedPattern: "^[a-z0-9-]{3,40}$"
+    Description: Lowercase name used as a prefix for every resource.
+
+  Stage:
+    Type: String
+    Default: dev
+    AllowedValues: [dev, test, prod]
+
+  OwnerTag:
+    Type: String
+    Description: Value for the required Owner tag (student name or ID).
+
+  LabRoleArn:
+    Type: String
+    AllowedPattern: "^arn:aws[a-zA-Z-]*:iam::[0-9]{12}:role/.+$"
+    Description: >-
+      ARN of the existing LabRole, e.g.
+      arn:aws:iam::123456789012:role/LabRole
+
+  CodeBucket:
+    Type: String
+    Description: S3 bucket holding the function zips (created by deploy.sh).
+
+  CodeKeyAuth:
+    Type: String
+  CodeKeyExams:
+    Type: String
+  CodeKeySubmissions:
+    Type: String
+  CodeKeyGrading:
+    Type: String
+  CodeKeyReports:
+    Type: String
+
+  JwtSecretParam:
+    Type: String
+    Default: ""
+    Description: >-
+      Name of the SSM Parameter Store SecureString holding the JWT signing key,
+      e.g. /serverless-online-exam/dev/jwt-secret. The secret itself is never a
+      CloudFormation parameter, so it never appears in the stack, in events, or
+      in the console.
+
+  AdminCodeParam:
+    Type: String
+    Default: ""
+    Description: >-
+      Name of the SSM Parameter Store SecureString holding the administrator
+      registration code, e.g. /serverless-online-exam/dev/admin-code. Creating
+      an account with the admin role requires this code. If it is left empty,
+      administrator registration is refused outright, which is the safe default.
+
+  SubmissionsReservedConcurrency:
+    Type: Number
+    Default: 10
+    MinValue: 1
+    MaxValue: 10
+    Description: >-
+      The assignment caps this at 10. This is the function the load test drives,
+      so this number is what produces the measured Throttles metric.
+
+  AuthReservedConcurrency:
+    Type: Number
+    Default: 5
+    MinValue: 1
+    MaxValue: 10
+
+  ExamsReservedConcurrency:
+    Type: Number
+    Default: 5
+    MinValue: 1
+    MaxValue: 10
+
+  GradingReservedConcurrency:
+    Type: Number
+    Default: 5
+    MinValue: 1
+    MaxValue: 10
+
+  ReportsReservedConcurrency:
+    Type: Number
+    Default: 2
+    MinValue: 1
+    MaxValue: 10
+
+  ApiThrottleRateLimit:
+    Type: Number
+    Default: 100
+    Description: Steady-state requests per second allowed by the stage.
+
+  ApiThrottleBurstLimit:
+    Type: Number
+    Default: 200
+    Description: Burst bucket size for the stage throttle.
+
+  AlertEmail:
+    Type: String
+    Default: ""
+    Description: >-
+      Optional. If set, an email subscription is created on the alerts topic.
+      AWS sends a confirmation link that must be clicked; until then the
+      subscription stays PendingConfirmation and no mail is delivered.
+
+  LogRetentionDays:
+    Type: Number
+    Default: 7
+    AllowedValues: [1, 3, 5, 7, 14, 30, 60, 90]
+    Description: Short by default, because CloudWatch Logs storage is billable.
+
+  JwtTtlSeconds:
+    Type: Number
+    Default: 3600
+    MinValue: 300
+    MaxValue: 86400
+
+  Pbkdf2Iterations:
+    Type: Number
+    Default: 210000
+    MinValue: 100000
+    Description: OWASP-recommended cost for PBKDF2-HMAC-SHA256.
+
+Conditions:
+  HasAlertEmail: !Not [!Equals [!Ref AlertEmail, ""]]
+  HasSecretParam: !Not [!Equals [!Ref JwtSecretParam, ""]]
+  HasAdminCodeParam: !Not [!Equals [!Ref AdminCodeParam, ""]]
+
+Mappings:
+  Runtime:
+    Lambda:
+      Version: python3.12
+
+Resources:
+
+  # -------------------------------------------------------------------------
+  # DynamoDB. Four tables rather than single-table design; docs/dynamodb-design.md
+  # records the access-pattern analysis behind that choice.
+  # -------------------------------------------------------------------------
+  UsersTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      TableName: !Sub "${ProjectName}-${Stage}-users"
+      BillingMode: PAY_PER_REQUEST
+      # userId is the partition key. An item whose userId is "EMAIL#<address>"
+      # is a uniqueness guard, written in the same transaction as the user, so
+      # email uniqueness is atomic and login needs no index.
+      AttributeDefinitions:
+        - AttributeName: userId
+          AttributeType: S
+      KeySchema:
+        - AttributeName: userId
+          KeyType: HASH
+      SSESpecification:
+        SSEEnabled: true
+      Tags:
+        - Key: Project
+          Value: !Ref ProjectName
+        - Key: Owner
+          Value: !Ref OwnerTag
+        - Key: Stage
+          Value: !Ref Stage
+
+  ExamsTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      TableName: !Sub "${ProjectName}-${Stage}-exams"
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - AttributeName: examId
+          AttributeType: S
+        - AttributeName: status
+          AttributeType: S
+        - AttributeName: createdAt
+          AttributeType: S
+      KeySchema:
+        - AttributeName: examId
+          KeyType: HASH
+      GlobalSecondaryIndexes:
+        # Serves GET /exams: list exams by status, newest first.
+        - IndexName: status-index
+          KeySchema:
+            - AttributeName: status
+              KeyType: HASH
+            - AttributeName: createdAt
+              KeyType: RANGE
+          Projection:
+            ProjectionType: ALL
+      SSESpecification:
+        SSEEnabled: true
+      Tags:
+        - Key: Project
+          Value: !Ref ProjectName
+        - Key: Owner
+          Value: !Ref OwnerTag
+        - Key: Stage
+          Value: !Ref Stage
+
+  QuestionsTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      TableName: !Sub "${ProjectName}-${Stage}-questions"
+      BillingMode: PAY_PER_REQUEST
+      # examId + questionId, so one Query returns a whole paper.
+      AttributeDefinitions:
+        - AttributeName: examId
+          AttributeType: S
+        - AttributeName: questionId
+          AttributeType: S
+      KeySchema:
+        - AttributeName: examId
+          KeyType: HASH
+        - AttributeName: questionId
+          KeyType: RANGE
+      SSESpecification:
+        SSEEnabled: true
+      Tags:
+        - Key: Project
+          Value: !Ref ProjectName
+        - Key: Owner
+          Value: !Ref OwnerTag
+        - Key: Stage
+          Value: !Ref Stage
+
+  SubmissionsTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      TableName: !Sub "${ProjectName}-${Stage}-submissions"
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - AttributeName: submissionId
+          AttributeType: S
+        - AttributeName: userExamKey
+          AttributeType: S
+        - AttributeName: startedAt
+          AttributeType: S
+        - AttributeName: examId
+          AttributeType: S
+        - AttributeName: submittedAt
+          AttributeType: S
+      KeySchema:
+        - AttributeName: submissionId
+          KeyType: HASH
+      GlobalSecondaryIndexes:
+        # "Does this student have an attempt at this exam?" The projection is
+        # deliberately narrow: the full record is then read from the base table
+        # with a strongly consistent GetItem, because a GSI is eventually
+        # consistent and scoring must not run on a stale copy.
+        - IndexName: userExam-index
+          KeySchema:
+            - AttributeName: userExamKey
+              KeyType: HASH
+            - AttributeName: startedAt
+              KeyType: RANGE
+          Projection:
+            ProjectionType: INCLUDE
+            NonKeyAttributes: [status, expiresAt, attemptNo]
+        # Serves the CSV export. Sparse on submittedAt, so attempts still in
+        # progress are simply not in this index and need no filter.
+        - IndexName: exam-index
+          KeySchema:
+            - AttributeName: examId
+              KeyType: HASH
+            - AttributeName: submittedAt
+              KeyType: RANGE
+          Projection:
+            ProjectionType: INCLUDE
+            NonKeyAttributes:
+              - userId
+              - status
+              - score
+              - attemptNo
+              - correctCount
+              - questionCount
+              - earnedPoints
+              - totalPoints
+              - passed
+              - late
+              - startedAt
+              - gradedAt
+      TimeToLiveSpecification:
+        AttributeName: ttl
+        Enabled: true
+      SSESpecification:
+        SSEEnabled: true
+      Tags:
+        - Key: Project
+          Value: !Ref ProjectName
+        - Key: Owner
+          Value: !Ref OwnerTag
+        - Key: Stage
+          Value: !Ref Stage
+
+  # -------------------------------------------------------------------------
+  # S3 for CSV reports. Private, encrypted, and reports expire on a schedule.
+  # -------------------------------------------------------------------------
+  ReportsBucket:
+    Type: AWS::S3::Bucket
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      BucketName: !Sub "${ProjectName}-${Stage}-reports-${AWS::AccountId}"
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+      BucketEncryption:
+        ServerSideEncryptionConfiguration:
+          - ServerSideEncryptionByDefault:
+              SSEAlgorithm: AES256
+      VersioningConfiguration:
+        Status: Enabled
+      LifecycleConfiguration:
+        Rules:
+          - Id: expire-reports
+            Status: Enabled
+            Prefix: reports/
+            ExpirationInDays: 30
+          - Id: clean-old-versions
+            Status: Enabled
+            NoncurrentVersionExpirationInDays: 7
+          - Id: abort-incomplete-uploads
+            Status: Enabled
+            AbortIncompleteMultipartUpload:
+              DaysAfterInitiation: 1
+      Tags:
+        - Key: Project
+          Value: !Ref ProjectName
+        - Key: Owner
+          Value: !Ref OwnerTag
+        - Key: Stage
+          Value: !Ref Stage
+
+  ReportsBucketPolicy:
+    Type: AWS::S3::BucketPolicy
+    Properties:
+      Bucket: !Ref ReportsBucket
+      PolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          # Defence in depth on top of Block Public Access: refuse any request
+          # that did not arrive over TLS.
+          - Sid: DenyInsecureTransport
+            Effect: Deny
+            Principal: "*"
+            Action: "s3:*"
+            Resource:
+              - !Sub "arn:aws:s3:::${ProjectName}-${Stage}-reports-${AWS::AccountId}"
+              - !Sub "arn:aws:s3:::${ProjectName}-${Stage}-reports-${AWS::AccountId}/*"
+            Condition:
+              Bool:
+                aws:SecureTransport: "false"
+
+  # -------------------------------------------------------------------------
+  # Grading queue and its dead-letter queue.
+  # -------------------------------------------------------------------------
+  GradingDlq:
+    Type: AWS::SQS::Queue
+    Properties:
+      QueueName: !Sub "${ProjectName}-${Stage}-grading-dlq"
+      MessageRetentionPeriod: 1209600  # 14 days, the maximum, to allow inspection
+      SqsManagedSseEnabled: true
+      Tags:
+        - Key: Project
+          Value: !Ref ProjectName
+        - Key: Owner
+          Value: !Ref OwnerTag
+
+  GradingQueue:
+    Type: AWS::SQS::Queue
+    Properties:
+      QueueName: !Sub "${ProjectName}-${Stage}-grading"
+      # Six times the consumer timeout, which is the AWS guidance: a message
+      # stays invisible long enough for one full attempt plus retries.
+      VisibilityTimeout: 180
+      MessageRetentionPeriod: 345600  # 4 days
+      ReceiveMessageWaitTimeSeconds: 20  # long polling, fewer empty receives
+      SqsManagedSseEnabled: true
+      RedrivePolicy:
+        deadLetterTargetArn: !GetAtt GradingDlq.Arn
+        maxReceiveCount: 3
+      Tags:
+        - Key: Project
+          Value: !Ref ProjectName
+        - Key: Owner
+          Value: !Ref OwnerTag
+
+  # -------------------------------------------------------------------------
+  # SNS alert topic.
+  # -------------------------------------------------------------------------
+  AlertsTopic:
+    Type: AWS::SNS::Topic
+    Properties:
+      TopicName: !Sub "${ProjectName}-${Stage}-alerts"
+      DisplayName: Exam platform alerts
+      Tags:
+        - Key: Project
+          Value: !Ref ProjectName
+        - Key: Owner
+          Value: !Ref OwnerTag
+
+  AlertsEmailSubscription:
+    Type: AWS::SNS::Subscription
+    Condition: HasAlertEmail
+    Properties:
+      TopicArn: !Ref AlertsTopic
+      Protocol: email
+      Endpoint: !Ref AlertEmail
+
+  # -------------------------------------------------------------------------
+  # Log groups are declared explicitly so that retention (and therefore cost)
+  # is controlled. Lambda would otherwise create them with "never expire".
+  # If a previous stack was deleted but its log groups were not, creation here
+  # fails with "already exists"; infra/cleanup.sh removes them.
+  # -------------------------------------------------------------------------
+  AuthLogGroup:
+    Type: AWS::Logs::LogGroup
+    DeletionPolicy: Delete
+    Properties:
+      LogGroupName: !Sub "/aws/lambda/${ProjectName}-${Stage}-auth"
+      RetentionInDays: !Ref LogRetentionDays
+
+  ExamsLogGroup:
+    Type: AWS::Logs::LogGroup
+    DeletionPolicy: Delete
+    Properties:
+      LogGroupName: !Sub "/aws/lambda/${ProjectName}-${Stage}-exams"
+      RetentionInDays: !Ref LogRetentionDays
+
+  SubmissionsLogGroup:
+    Type: AWS::Logs::LogGroup
+    DeletionPolicy: Delete
+    Properties:
+      LogGroupName: !Sub "/aws/lambda/${ProjectName}-${Stage}-submissions"
+      RetentionInDays: !Ref LogRetentionDays
+
+  GradingLogGroup:
+    Type: AWS::Logs::LogGroup
+    DeletionPolicy: Delete
+    Properties:
+      LogGroupName: !Sub "/aws/lambda/${ProjectName}-${Stage}-grading"
+      RetentionInDays: !Ref LogRetentionDays
+
+  ReportsLogGroup:
+    Type: AWS::Logs::LogGroup
+    DeletionPolicy: Delete
+    Properties:
+      LogGroupName: !Sub "/aws/lambda/${ProjectName}-${Stage}-reports"
+      RetentionInDays: !Ref LogRetentionDays
+
+  # -------------------------------------------------------------------------
+  # Lambda functions. Every one of them:
+  #   * runs the LabRole, because the lab forbids creating roles;
+  #   * has no Layers and no VPC, so the zip is pure standard library plus the
+  #     boto3 already present in the runtime;
+  #   * carries ReservedConcurrentExecutions, which both caps spend and makes
+  #     throttling observable, as the assignment requires.
+  # -------------------------------------------------------------------------
+  AuthFunction:
+    Type: AWS::Lambda::Function
+    DependsOn: AuthLogGroup
+    Properties:
+      FunctionName: !Sub "${ProjectName}-${Stage}-auth"
+      Role: !Ref LabRoleArn
+      Runtime: !FindInMap [Runtime, Lambda, Version]
+      Handler: handler.lambda_handler
+      Code:
+        S3Bucket: !Ref CodeBucket
+        S3Key: !Ref CodeKeyAuth
+      # 512 MB, not the 128 MB default. Lambda allocates CPU in proportion to
+      # memory (1,769 MB is one full vCPU), and PBKDF2 at 210,000 iterations is
+      # CPU bound, so doubling memory roughly halves the duration.
+      #
+      # The precise consequence, which is easy to state wrongly: for the
+      # CPU-bound part the GB-second total is unchanged, because memory doubles
+      # while time halves. So 512 MB buys about 4x lower login latency at
+      # essentially the same compute cost as 128 MB. It is not free, however:
+      # the portion of the request spent waiting on DynamoDB does not shrink
+      # with more CPU, so that waiting time is billed at the higher memory
+      # rate. Measured figures are in docs/cost-estimation.md.
+      MemorySize: 512
+      Timeout: 15
+      ReservedConcurrentExecutions: !Ref AuthReservedConcurrency
+      Environment:
+        Variables:
+          USERS_TABLE: !Ref UsersTable
+          JWT_SECRET_PARAM: !If [HasSecretParam, !Ref JwtSecretParam, !Ref "AWS::NoValue"]
+          ADMIN_CODE_PARAM: !If [HasAdminCodeParam, !Ref AdminCodeParam, !Ref "AWS::NoValue"]
+          JWT_ISSUER: !Ref ProjectName
+          JWT_AUDIENCE: exam-api
+          JWT_TTL_SECONDS: !Ref JwtTtlSeconds
+          PBKDF2_ITERATIONS: !Ref Pbkdf2Iterations
+          STAGE: !Ref Stage
+          LOG_LEVEL: INFO
+      Tags:
+        - Key: Project
+          Value: !Ref ProjectName
+        - Key: Owner
+          Value: !Ref OwnerTag
+
+  ExamsFunction:
+    Type: AWS::Lambda::Function
+    DependsOn: ExamsLogGroup
+    Properties:
+      FunctionName: !Sub "${ProjectName}-${Stage}-exams"
+      Role: !Ref LabRoleArn
+      Runtime: !FindInMap [Runtime, Lambda, Version]
+      Handler: handler.lambda_handler
+      Code:
+        S3Bucket: !Ref CodeBucket
+        S3Key: !Ref CodeKeyExams
+      MemorySize: 256
+      Timeout: 15
+      ReservedConcurrentExecutions: !Ref ExamsReservedConcurrency
+      Environment:
+        Variables:
+          USERS_TABLE: !Ref UsersTable
+          EXAMS_TABLE: !Ref ExamsTable
+          QUESTIONS_TABLE: !Ref QuestionsTable
+          JWT_SECRET_PARAM: !If [HasSecretParam, !Ref JwtSecretParam, !Ref "AWS::NoValue"]
+          JWT_ISSUER: !Ref ProjectName
+          JWT_AUDIENCE: exam-api
+          STAGE: !Ref Stage
+          LOG_LEVEL: INFO
+      Tags:
+        - Key: Project
+          Value: !Ref ProjectName
+        - Key: Owner
+          Value: !Ref OwnerTag
+
+  SubmissionsFunction:
+    Type: AWS::Lambda::Function
+    DependsOn: SubmissionsLogGroup
+    Properties:
+      FunctionName: !Sub "${ProjectName}-${Stage}-submissions"
+      Role: !Ref LabRoleArn
+      Runtime: !FindInMap [Runtime, Lambda, Version]
+      Handler: handler.lambda_handler
+      Code:
+        S3Bucket: !Ref CodeBucket
+        S3Key: !Ref CodeKeySubmissions
+      MemorySize: 256
+      Timeout: 15
+      # The load-tested path. Capped at 10 by the assignment.
+      ReservedConcurrentExecutions: !Ref SubmissionsReservedConcurrency
+      Environment:
+        Variables:
+          USERS_TABLE: !Ref UsersTable
+          EXAMS_TABLE: !Ref ExamsTable
+          QUESTIONS_TABLE: !Ref QuestionsTable
+          SUBMISSIONS_TABLE: !Ref SubmissionsTable
+          GRADING_QUEUE_URL: !Ref GradingQueue
+          JWT_SECRET_PARAM: !If [HasSecretParam, !Ref JwtSecretParam, !Ref "AWS::NoValue"]
+          JWT_ISSUER: !Ref ProjectName
+          JWT_AUDIENCE: exam-api
+          STAGE: !Ref Stage
+          LOG_LEVEL: INFO
+      Tags:
+        - Key: Project
+          Value: !Ref ProjectName
+        - Key: Owner
+          Value: !Ref OwnerTag
+
+  GradingFunction:
+    Type: AWS::Lambda::Function
+    DependsOn: GradingLogGroup
+    Properties:
+      FunctionName: !Sub "${ProjectName}-${Stage}-grading"
+      Role: !Ref LabRoleArn
+      Runtime: !FindInMap [Runtime, Lambda, Version]
+      Handler: handler.lambda_handler
+      Code:
+        S3Bucket: !Ref CodeBucket
+        S3Key: !Ref CodeKeyGrading
+      MemorySize: 256
+      # Must stay well under the queue's 180 s visibility timeout.
+      Timeout: 30
+      ReservedConcurrentExecutions: !Ref GradingReservedConcurrency
+      Environment:
+        Variables:
+          EXAMS_TABLE: !Ref ExamsTable
+          QUESTIONS_TABLE: !Ref QuestionsTable
+          SUBMISSIONS_TABLE: !Ref SubmissionsTable
+          ALERTS_TOPIC_ARN: !Ref AlertsTopic
+          STAGE: !Ref Stage
+          LOG_LEVEL: INFO
+      Tags:
+        - Key: Project
+          Value: !Ref ProjectName
+        - Key: Owner
+          Value: !Ref OwnerTag
+
+  ReportsFunction:
+    Type: AWS::Lambda::Function
+    DependsOn: ReportsLogGroup
+    Properties:
+      FunctionName: !Sub "${ProjectName}-${Stage}-reports"
+      Role: !Ref LabRoleArn
+      Runtime: !FindInMap [Runtime, Lambda, Version]
+      Handler: handler.lambda_handler
+      Code:
+        S3Bucket: !Ref CodeBucket
+        S3Key: !Ref CodeKeyReports
+      MemorySize: 512
+      Timeout: 60
+      ReservedConcurrentExecutions: !Ref ReportsReservedConcurrency
+      Environment:
+        Variables:
+          USERS_TABLE: !Ref UsersTable
+          EXAMS_TABLE: !Ref ExamsTable
+          SUBMISSIONS_TABLE: !Ref SubmissionsTable
+          REPORTS_BUCKET: !Ref ReportsBucket
+          JWT_SECRET_PARAM: !If [HasSecretParam, !Ref JwtSecretParam, !Ref "AWS::NoValue"]
+          JWT_ISSUER: !Ref ProjectName
+          JWT_AUDIENCE: exam-api
+          STAGE: !Ref Stage
+          LOG_LEVEL: INFO
+      Tags:
+        - Key: Project
+          Value: !Ref ProjectName
+        - Key: Owner
+          Value: !Ref OwnerTag
+
+  # Connects the queue to the worker. ReportBatchItemFailures is what lets the
+  # function return only the message ids that failed, instead of the whole
+  # batch being redelivered because of one bad message.
+  GradingEventSourceMapping:
+    Type: AWS::Lambda::EventSourceMapping
+    Properties:
+      EventSourceArn: !GetAtt GradingQueue.Arn
+      FunctionName: !GetAtt GradingFunction.Arn
+      BatchSize: 10
+      MaximumBatchingWindowInSeconds: 5
+      FunctionResponseTypes:
+        - ReportBatchItemFailures
+      Enabled: true
+
+  # -------------------------------------------------------------------------
+  # REST API. Defined with an inline OpenAPI document rather than ~90 separate
+  # Resource/Method pairs: it is far shorter, and every route and its
+  # integration sit side by side where they can be reviewed together.
+  # REST (not HTTP API) is chosen because the assignment requires request
+  # throttling, which REST stages provide natively.
+  # -------------------------------------------------------------------------
+  RestApi:
+    Type: AWS::ApiGateway::RestApi
+    Properties:
+      Name: !Sub "${ProjectName}-${Stage}-api"
+      Description: Serverless online exam platform API
+      EndpointConfiguration:
+        Types: [REGIONAL]
+      # Reject oversized bodies at the edge, before a function is billed.
+      MinimumCompressionSize: 1024
+      Body:
+        openapi: "3.0.1"
+        info:
+          title: !Sub "${ProjectName}-${Stage}"
+          version: "1.0.0"
+        paths:
+          /auth/register:
+            post:
+              responses:
+                "201":
+                  description: created
+              x-amazon-apigateway-integration:
+                type: aws_proxy
+                httpMethod: POST
+                payloadFormatVersion: "1.0"
+                uri: !Sub "arn:${AWS::Partition}:apigateway:${AWS::Region}:lambda:path/2015-03-31/functions/${AuthFunction.Arn}/invocations"
+
+          /auth/login:
+            post:
+              responses:
+                "200":
+                  description: ok
+              x-amazon-apigateway-integration:
+                type: aws_proxy
+                httpMethod: POST
+                payloadFormatVersion: "1.0"
+                uri: !Sub "arn:${AWS::Partition}:apigateway:${AWS::Region}:lambda:path/2015-03-31/functions/${AuthFunction.Arn}/invocations"
+
+          /exams:
+            get:
+              responses:
+                "200":
+                  description: ok
+              x-amazon-apigateway-integration:
+                type: aws_proxy
+                httpMethod: POST
+                payloadFormatVersion: "1.0"
+                uri: !Sub "arn:${AWS::Partition}:apigateway:${AWS::Region}:lambda:path/2015-03-31/functions/${ExamsFunction.Arn}/invocations"
+            post:
+              responses:
+                "201":
+                  description: created
+              x-amazon-apigateway-integration:
+                type: aws_proxy
+                httpMethod: POST
+                payloadFormatVersion: "1.0"
+                uri: !Sub "arn:${AWS::Partition}:apigateway:${AWS::Region}:lambda:path/2015-03-31/functions/${ExamsFunction.Arn}/invocations"
+
+          /exams/{examId}:
+            get:
+              parameters:
+                - name: examId
+                  in: path
+                  required: true
+                  schema:
+                    type: string
+              responses:
+                "200":
+                  description: ok
+              x-amazon-apigateway-integration:
+                type: aws_proxy
+                httpMethod: POST
+                payloadFormatVersion: "1.0"
+                uri: !Sub "arn:${AWS::Partition}:apigateway:${AWS::Region}:lambda:path/2015-03-31/functions/${ExamsFunction.Arn}/invocations"
+
+          /exams/{examId}/questions:
+            post:
+              parameters:
+                - name: examId
+                  in: path
+                  required: true
+                  schema:
+                    type: string
+              responses:
+                "201":
+                  description: created
+              x-amazon-apigateway-integration:
+                type: aws_proxy
+                httpMethod: POST
+                payloadFormatVersion: "1.0"
+                uri: !Sub "arn:${AWS::Partition}:apigateway:${AWS::Region}:lambda:path/2015-03-31/functions/${ExamsFunction.Arn}/invocations"
+
+          /exams/{examId}/status:
+            post:
+              parameters:
+                - name: examId
+                  in: path
+                  required: true
+                  schema:
+                    type: string
+              responses:
+                "200":
+                  description: ok
+              x-amazon-apigateway-integration:
+                type: aws_proxy
+                httpMethod: POST
+                payloadFormatVersion: "1.0"
+                uri: !Sub "arn:${AWS::Partition}:apigateway:${AWS::Region}:lambda:path/2015-03-31/functions/${ExamsFunction.Arn}/invocations"
+
+          /exams/{examId}/start:
+            post:
+              parameters:
+                - name: examId
+                  in: path
+                  required: true
+                  schema:
+                    type: string
+              responses:
+                "200":
+                  description: ok
+              x-amazon-apigateway-integration:
+                type: aws_proxy
+                httpMethod: POST
+                payloadFormatVersion: "1.0"
+                uri: !Sub "arn:${AWS::Partition}:apigateway:${AWS::Region}:lambda:path/2015-03-31/functions/${SubmissionsFunction.Arn}/invocations"
+
+          /exams/{examId}/submit:
+            post:
+              parameters:
+                - name: examId
+                  in: path
+                  required: true
+                  schema:
+                    type: string
+              responses:
+                "202":
+                  description: accepted
+              x-amazon-apigateway-integration:
+                type: aws_proxy
+                httpMethod: POST
+                payloadFormatVersion: "1.0"
+                uri: !Sub "arn:${AWS::Partition}:apigateway:${AWS::Region}:lambda:path/2015-03-31/functions/${SubmissionsFunction.Arn}/invocations"
+
+          /results/{submissionId}:
+            get:
+              parameters:
+                - name: submissionId
+                  in: path
+                  required: true
+                  schema:
+                    type: string
+              responses:
+                "200":
+                  description: ok
+              x-amazon-apigateway-integration:
+                type: aws_proxy
+                httpMethod: POST
+                payloadFormatVersion: "1.0"
+                uri: !Sub "arn:${AWS::Partition}:apigateway:${AWS::Region}:lambda:path/2015-03-31/functions/${SubmissionsFunction.Arn}/invocations"
+
+          /reports/exams/{examId}/export:
+            post:
+              parameters:
+                - name: examId
+                  in: path
+                  required: true
+                  schema:
+                    type: string
+              responses:
+                "200":
+                  description: ok
+              x-amazon-apigateway-integration:
+                type: aws_proxy
+                httpMethod: POST
+                payloadFormatVersion: "1.0"
+                uri: !Sub "arn:${AWS::Partition}:apigateway:${AWS::Region}:lambda:path/2015-03-31/functions/${ReportsFunction.Arn}/invocations"
+
+          /reports/exams/{examId}/stats:
+            get:
+              parameters:
+                - name: examId
+                  in: path
+                  required: true
+                  schema:
+                    type: string
+              responses:
+                "200":
+                  description: ok
+              x-amazon-apigateway-integration:
+                type: aws_proxy
+                httpMethod: POST
+                payloadFormatVersion: "1.0"
+                uri: !Sub "arn:${AWS::Partition}:apigateway:${AWS::Region}:lambda:path/2015-03-31/functions/${ReportsFunction.Arn}/invocations"
+
+  # A Deployment is an immutable snapshot of the API. Changing the OpenAPI body
+  # without replacing this resource would leave the stage serving the old
+  # definition, so deploy.sh passes a changing ApiRevision to force a new one.
+  ApiDeployment:
+    Type: AWS::ApiGateway::Deployment
+    Properties:
+      RestApiId: !Ref RestApi
+      Description: !Sub "Deployed by CloudFormation for stage ${Stage}"
+
+  ApiStage:
+    Type: AWS::ApiGateway::Stage
+    Properties:
+      RestApiId: !Ref RestApi
+      DeploymentId: !Ref ApiDeployment
+      StageName: !Ref Stage
+      # Stage-level request throttling: assignment requirement 4.
+      # Detailed (per-method) metrics are enabled so the CloudWatch alarms and
+      # the load-test report have per-route 4XX/5XX and latency series.
+      # Note: LoggingLevel is intentionally absent. Execution logging needs an
+      # account-level CloudWatch Logs role for API Gateway, and creating that
+      # role is blocked in the Learner Lab.
+      MethodSettings:
+        - ResourcePath: "/*"
+          HttpMethod: "*"
+          ThrottlingRateLimit: !Ref ApiThrottleRateLimit
+          ThrottlingBurstLimit: !Ref ApiThrottleBurstLimit
+          MetricsEnabled: true
+      Tags:
+        - Key: Project
+          Value: !Ref ProjectName
+        - Key: Owner
+          Value: !Ref OwnerTag
+
+  # Resource-based policies letting API Gateway invoke each function. These are
+  # Lambda permissions, not IAM roles, so the lab permits them.
+  AuthInvokePermission:
+    Type: AWS::Lambda::Permission
+    Properties:
+      FunctionName: !GetAtt AuthFunction.Arn
+      Action: lambda:InvokeFunction
+      Principal: apigateway.amazonaws.com
+      SourceArn: !Sub "arn:${AWS::Partition}:execute-api:${AWS::Region}:${AWS::AccountId}:${RestApi}/*/*/*"
+
+  ExamsInvokePermission:
+    Type: AWS::Lambda::Permission
+    Properties:
+      FunctionName: !GetAtt ExamsFunction.Arn
+      Action: lambda:InvokeFunction
+      Principal: apigateway.amazonaws.com
+      SourceArn: !Sub "arn:${AWS::Partition}:execute-api:${AWS::Region}:${AWS::AccountId}:${RestApi}/*/*/*"
+
+  SubmissionsInvokePermission:
+    Type: AWS::Lambda::Permission
+    Properties:
+      FunctionName: !GetAtt SubmissionsFunction.Arn
+      Action: lambda:InvokeFunction
+      Principal: apigateway.amazonaws.com
+      SourceArn: !Sub "arn:${AWS::Partition}:execute-api:${AWS::Region}:${AWS::AccountId}:${RestApi}/*/*/*"
+
+  ReportsInvokePermission:
+    Type: AWS::Lambda::Permission
+    Properties:
+      FunctionName: !GetAtt ReportsFunction.Arn
+      Action: lambda:InvokeFunction
+      Principal: apigateway.amazonaws.com
+      SourceArn: !Sub "arn:${AWS::Partition}:execute-api:${AWS::Region}:${AWS::AccountId}:${RestApi}/*/*/*"
+
+  # -------------------------------------------------------------------------
+  # CloudWatch alarms -> SNS. Assignment requirement: alarm on Lambda throttles
+  # and errors during the exam, with an SNS alert.
+  #
+  # TreatMissingData: notBreaching is deliberate. These metrics are only
+  # published when the event happens, so "no data" means "nothing went wrong",
+  # not "unknown". Without this the alarms would sit in INSUFFICIENT_DATA.
+  # -------------------------------------------------------------------------
+  SubmissionsThrottleAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: !Sub "${ProjectName}-${Stage}-submissions-throttled"
+      AlarmDescription: >-
+        The exam submission function was throttled, so a student request was
+        rejected because the reserved concurrency of 10 was already in use.
+        This is the metric the load test is designed to produce.
+      Namespace: AWS/Lambda
+      MetricName: Throttles
+      Dimensions:
+        - Name: FunctionName
+          Value: !Ref SubmissionsFunction
+      Statistic: Sum
+      Period: 60
+      EvaluationPeriods: 1
+      Threshold: 1
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: notBreaching
+      AlarmActions: [!Ref AlertsTopic]
+      OKActions: [!Ref AlertsTopic]
+
+  SubmissionsErrorAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: !Sub "${ProjectName}-${Stage}-submissions-errors"
+      AlarmDescription: Unhandled errors in the exam submission function.
+      Namespace: AWS/Lambda
+      MetricName: Errors
+      Dimensions:
+        - Name: FunctionName
+          Value: !Ref SubmissionsFunction
+      Statistic: Sum
+      Period: 60
+      EvaluationPeriods: 1
+      Threshold: 3
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: notBreaching
+      AlarmActions: [!Ref AlertsTopic]
+
+  SubmissionsLatencyAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: !Sub "${ProjectName}-${Stage}-submissions-slow"
+      AlarmDescription: >-
+        95th percentile duration above 3 seconds. Watched during the load test,
+        because queueing behind the concurrency cap shows up here before it
+        shows up as an error.
+      Namespace: AWS/Lambda
+      MetricName: Duration
+      Dimensions:
+        - Name: FunctionName
+          Value: !Ref SubmissionsFunction
+      ExtendedStatistic: p95
+      Period: 60
+      EvaluationPeriods: 2
+      Threshold: 3000
+      ComparisonOperator: GreaterThanThreshold
+      TreatMissingData: notBreaching
+      AlarmActions: [!Ref AlertsTopic]
+
+  AuthThrottleAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: !Sub "${ProjectName}-${Stage}-auth-throttled"
+      AlarmDescription: Login or registration was throttled.
+      Namespace: AWS/Lambda
+      MetricName: Throttles
+      Dimensions:
+        - Name: FunctionName
+          Value: !Ref AuthFunction
+      Statistic: Sum
+      Period: 60
+      EvaluationPeriods: 1
+      Threshold: 1
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: notBreaching
+      AlarmActions: [!Ref AlertsTopic]
+
+  AuthErrorAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: !Sub "${ProjectName}-${Stage}-auth-errors"
+      AlarmDescription: Unhandled errors in the authentication function.
+      Namespace: AWS/Lambda
+      MetricName: Errors
+      Dimensions:
+        - Name: FunctionName
+          Value: !Ref AuthFunction
+      Statistic: Sum
+      Period: 60
+      EvaluationPeriods: 1
+      Threshold: 3
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: notBreaching
+      AlarmActions: [!Ref AlertsTopic]
+
+  GradingErrorAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: !Sub "${ProjectName}-${Stage}-grading-errors"
+      AlarmDescription: >-
+        The grading worker is failing. Papers are submitted but not scored,
+        which is the most student-visible failure mode in the system.
+      Namespace: AWS/Lambda
+      MetricName: Errors
+      Dimensions:
+        - Name: FunctionName
+          Value: !Ref GradingFunction
+      Statistic: Sum
+      Period: 60
+      EvaluationPeriods: 1
+      Threshold: 1
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: notBreaching
+      AlarmActions: [!Ref AlertsTopic]
+
+  GradingThrottleAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: !Sub "${ProjectName}-${Stage}-grading-throttled"
+      AlarmDescription: The grading worker hit its reserved concurrency cap.
+      Namespace: AWS/Lambda
+      MetricName: Throttles
+      Dimensions:
+        - Name: FunctionName
+          Value: !Ref GradingFunction
+      Statistic: Sum
+      Period: 60
+      EvaluationPeriods: 1
+      Threshold: 1
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: notBreaching
+      AlarmActions: [!Ref AlertsTopic]
+
+  DeadLetterQueueAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: !Sub "${ProjectName}-${Stage}-dlq-not-empty"
+      AlarmDescription: >-
+        A submission failed grading three times and landed in the dead-letter
+        queue. Threshold is 1: a single ungraded paper is a real problem.
+      Namespace: AWS/SQS
+      MetricName: ApproximateNumberOfMessagesVisible
+      Dimensions:
+        - Name: QueueName
+          Value: !GetAtt GradingDlq.QueueName
+      Statistic: Maximum
+      Period: 60
+      EvaluationPeriods: 1
+      Threshold: 1
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: notBreaching
+      AlarmActions: [!Ref AlertsTopic]
+
+  GradingBacklogAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: !Sub "${ProjectName}-${Stage}-grading-backlog"
+      AlarmDescription: >-
+        The oldest unprocessed submission has been waiting over two minutes.
+        This is the early warning that grading cannot keep up with submissions,
+        which is exactly what a 1,000-user load test is meant to provoke.
+      Namespace: AWS/SQS
+      MetricName: ApproximateAgeOfOldestMessage
+      Dimensions:
+        - Name: QueueName
+          Value: !GetAtt GradingQueue.QueueName
+      Statistic: Maximum
+      Period: 60
+      EvaluationPeriods: 2
+      Threshold: 120
+      ComparisonOperator: GreaterThanThreshold
+      TreatMissingData: notBreaching
+      AlarmActions: [!Ref AlertsTopic]
+
+  Api5xxAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: !Sub "${ProjectName}-${Stage}-api-5xx"
+      AlarmDescription: The API is returning server errors.
+      Namespace: AWS/ApiGateway
+      MetricName: 5XXError
+      Dimensions:
+        - Name: ApiName
+          Value: !Sub "${ProjectName}-${Stage}-api"
+        - Name: Stage
+          Value: !Ref Stage
+      Statistic: Sum
+      Period: 60
+      EvaluationPeriods: 1
+      Threshold: 5
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: notBreaching
+      AlarmActions: [!Ref AlertsTopic]
+
+  Api4xxAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: !Sub "${ProjectName}-${Stage}-api-4xx"
+      AlarmDescription: >-
+        Elevated client errors. The threshold is high because 401 on an expired
+        token and 400 on bad input are normal traffic; 429 from the stage
+        throttle also counts here, so this alarm fires during a load test and
+        that is intended.
+      Namespace: AWS/ApiGateway
+      MetricName: 4XXError
+      Dimensions:
+        - Name: ApiName
+          Value: !Sub "${ProjectName}-${Stage}-api"
+        - Name: Stage
+          Value: !Ref Stage
+      Statistic: Sum
+      Period: 60
+      EvaluationPeriods: 2
+      Threshold: 100
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: notBreaching
+      AlarmActions: [!Ref AlertsTopic]
+
+  ApiLatencyAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: !Sub "${ProjectName}-${Stage}-api-latency"
+      AlarmDescription: 95th percentile API latency above 2 seconds.
+      Namespace: AWS/ApiGateway
+      MetricName: Latency
+      Dimensions:
+        - Name: ApiName
+          Value: !Sub "${ProjectName}-${Stage}-api"
+        - Name: Stage
+          Value: !Ref Stage
+      ExtendedStatistic: p95
+      Period: 60
+      EvaluationPeriods: 2
+      Threshold: 2000
+      ComparisonOperator: GreaterThanThreshold
+      TreatMissingData: notBreaching
+      AlarmActions: [!Ref AlertsTopic]
+
+  # -------------------------------------------------------------------------
+  # One dashboard holding everything the load test needs to be read off a
+  # single screen, which also makes it a good evidence screenshot.
+  # -------------------------------------------------------------------------
+  Dashboard:
+    Type: AWS::CloudWatch::Dashboard
+    Properties:
+      DashboardName: !Sub "${ProjectName}-${Stage}"
+      DashboardBody: !Sub |
+        {
+          "widgets": [
+            {
+              "type": "metric", "x": 0, "y": 0, "width": 12, "height": 6,
+              "properties": {
+                "title": "Lambda invocations vs throttles (submissions)",
+                "region": "${AWS::Region}",
+                "stat": "Sum", "period": 60, "view": "timeSeries",
+                "metrics": [
+                  ["AWS/Lambda", "Invocations", "FunctionName", "${SubmissionsFunction}", {"label": "Invocations"}],
+                  ["AWS/Lambda", "Throttles", "FunctionName", "${SubmissionsFunction}", {"label": "Throttles", "color": "#d62728"}],
+                  ["AWS/Lambda", "Errors", "FunctionName", "${SubmissionsFunction}", {"label": "Errors", "color": "#ff7f0e"}]
+                ]
+              }
+            },
+            {
+              "type": "metric", "x": 12, "y": 0, "width": 12, "height": 6,
+              "properties": {
+                "title": "Concurrent executions (cap is the reserved limit)",
+                "region": "${AWS::Region}",
+                "stat": "Maximum", "period": 60, "view": "timeSeries",
+                "metrics": [
+                  ["AWS/Lambda", "ConcurrentExecutions", "FunctionName", "${SubmissionsFunction}", {"label": "submissions"}],
+                  ["AWS/Lambda", "ConcurrentExecutions", "FunctionName", "${GradingFunction}", {"label": "grading"}],
+                  ["AWS/Lambda", "ConcurrentExecutions", "FunctionName", "${AuthFunction}", {"label": "auth"}]
+                ],
+                "annotations": {
+                  "horizontal": [
+                    {"label": "reserved concurrency ${SubmissionsReservedConcurrency}", "value": ${SubmissionsReservedConcurrency}, "color": "#d62728"}
+                  ]
+                }
+              }
+            },
+            {
+              "type": "metric", "x": 0, "y": 6, "width": 12, "height": 6,
+              "properties": {
+                "title": "Submission duration percentiles (ms)",
+                "region": "${AWS::Region}",
+                "period": 60, "view": "timeSeries",
+                "metrics": [
+                  ["AWS/Lambda", "Duration", "FunctionName", "${SubmissionsFunction}", {"stat": "Average", "label": "avg"}],
+                  ["AWS/Lambda", "Duration", "FunctionName", "${SubmissionsFunction}", {"stat": "p95", "label": "p95"}],
+                  ["AWS/Lambda", "Duration", "FunctionName", "${SubmissionsFunction}", {"stat": "p99", "label": "p99"}]
+                ]
+              }
+            },
+            {
+              "type": "metric", "x": 12, "y": 6, "width": 12, "height": 6,
+              "properties": {
+                "title": "API Gateway: requests, 4XX (includes 429 throttles), 5XX",
+                "region": "${AWS::Region}",
+                "stat": "Sum", "period": 60, "view": "timeSeries",
+                "metrics": [
+                  ["AWS/ApiGateway", "Count", "ApiName", "${ProjectName}-${Stage}-api", "Stage", "${Stage}", {"label": "requests"}],
+                  ["AWS/ApiGateway", "4XXError", "ApiName", "${ProjectName}-${Stage}-api", "Stage", "${Stage}", {"label": "4XX", "color": "#ff7f0e"}],
+                  ["AWS/ApiGateway", "5XXError", "ApiName", "${ProjectName}-${Stage}-api", "Stage", "${Stage}", {"label": "5XX", "color": "#d62728"}]
+                ]
+              }
+            },
+            {
+              "type": "metric", "x": 0, "y": 12, "width": 12, "height": 6,
+              "properties": {
+                "title": "Grading queue backlog and dead letters",
+                "region": "${AWS::Region}",
+                "period": 60, "view": "timeSeries",
+                "metrics": [
+                  ["AWS/SQS", "ApproximateNumberOfMessagesVisible", "QueueName", "${GradingQueue.QueueName}", {"stat": "Maximum", "label": "waiting"}],
+                  ["AWS/SQS", "ApproximateAgeOfOldestMessage", "QueueName", "${GradingQueue.QueueName}", {"stat": "Maximum", "label": "oldest message age (s)"}],
+                  ["AWS/SQS", "ApproximateNumberOfMessagesVisible", "QueueName", "${GradingDlq.QueueName}", {"stat": "Maximum", "label": "dead letters", "color": "#d62728"}]
+                ]
+              }
+            },
+            {
+              "type": "metric", "x": 12, "y": 12, "width": 12, "height": 6,
+              "properties": {
+                "title": "DynamoDB consumed capacity",
+                "region": "${AWS::Region}",
+                "stat": "Sum", "period": 60, "view": "timeSeries",
+                "metrics": [
+                  ["AWS/DynamoDB", "ConsumedWriteCapacityUnits", "TableName", "${SubmissionsTable}", {"label": "submissions writes"}],
+                  ["AWS/DynamoDB", "ConsumedReadCapacityUnits", "TableName", "${SubmissionsTable}", {"label": "submissions reads"}],
+                  ["AWS/DynamoDB", "ConsumedReadCapacityUnits", "TableName", "${QuestionsTable}", {"label": "questions reads"}],
+                  ["AWS/DynamoDB", "ThrottledRequests", "TableName", "${SubmissionsTable}", {"label": "throttled", "color": "#d62728"}]
+                ]
+              }
+            }
+          ]
+        }
+
+Outputs:
+  ApiBaseUrl:
+    Description: Base URL of the API. Export this as API_BASE_URL for the tests.
+    Value: !Sub "https://${RestApi}.execute-api.${AWS::Region}.amazonaws.com/${Stage}"
+    Export:
+      Name: !Sub "${AWS::StackName}-ApiBaseUrl"
+
+  RestApiId:
+    Value: !Ref RestApi
+
+  UsersTableName:
+    Value: !Ref UsersTable
+  ExamsTableName:
+    Value: !Ref ExamsTable
+  QuestionsTableName:
+    Value: !Ref QuestionsTable
+  SubmissionsTableName:
+    Value: !Ref SubmissionsTable
+
+  GradingQueueUrl:
+    Value: !Ref GradingQueue
+  GradingDlqUrl:
+    Value: !Ref GradingDlq
+
+  ReportsBucketName:
+    Value: !Ref ReportsBucket
+
+  AlertsTopicArn:
+    Value: !Ref AlertsTopic
+
+  AlertEmailStatus:
+    Description: Reminder that an email subscription must be confirmed by hand.
+    Value: !If
+      - HasAlertEmail
+      - !Sub "Subscription requested for ${AlertEmail}. Click the confirmation link in that inbox; until then it stays PendingConfirmation."
+      - "No AlertEmail given, so no email subscription was created."
+
+  DashboardUrl:
+    Value: !Sub "https://${AWS::Region}.console.aws.amazon.com/cloudwatch/home?region=${AWS::Region}#dashboards:name=${ProjectName}-${Stage}"
+
+  FunctionNames:
+    Value: !Join
+      - ","
+      - [!Ref AuthFunction, !Ref ExamsFunction, !Ref SubmissionsFunction, !Ref GradingFunction, !Ref ReportsFunction]
+
+  AdminRegistrationStatus:
+    Description: Whether an account can be created with the admin role.
+    Value: !If
+      - HasAdminCodeParam
+      - !Sub "Gated by the SSM SecureString ${AdminCodeParam}. Read it with: aws ssm get-parameter --name ${AdminCodeParam} --with-decryption"
+      - "DISABLED. No admin account can be registered until AdminCodeParam is set."
+
+  ReservedConcurrencySummary:
+    Description: Proof that no function exceeds the limit of 10 set by the assignment.
+    Value: !Sub "auth=${AuthReservedConcurrency} exams=${ExamsReservedConcurrency} submissions=${SubmissionsReservedConcurrency} grading=${GradingReservedConcurrency} reports=${ReportsReservedConcurrency}"

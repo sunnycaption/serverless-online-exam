@@ -1,0 +1,213 @@
+#!/usr/bin/env bash
+# Deploy the Week 1 foundation stack to AWS Learner Lab.
+#
+# Usage:
+#   export AWS_REGION=us-east-1
+#   ./infra/deploy.sh                 # deploy stage "dev"
+#   STAGE=test ./infra/deploy.sh
+#
+# Credentials must already be in the environment; see scripts/set-aws-creds.sh.
+set -euo pipefail
+
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+PROJECT="${PROJECT_NAME:-serverless-online-exam}"
+STAGE="${STAGE:-dev}"
+REGION="${AWS_REGION:-${AWS_DEFAULT_REGION:-us-east-1}}"
+STACK="${PROJECT}-${STAGE}"
+OWNER_TAG="${OWNER_TAG:-24110059}"
+ALERT_EMAIL="${ALERT_EMAIL:-}"
+
+say() { printf '\n=== %s ===\n' "$1"; }
+die() { printf '\nERROR: %s\n' "$1" >&2; exit 1; }
+
+# --- preflight -------------------------------------------------------------
+say "Preflight"
+command -v aws >/dev/null 2>&1 || die "AWS CLI not found. Install AWS CLI v2."
+aws --version
+
+case "${REGION}" in
+  us-east-1|us-west-2) echo "Region ${REGION} is allowed by the assignment." ;;
+  *) die "Region ${REGION} is not permitted. Use us-east-1 or us-west-2." ;;
+esac
+
+IDENTITY="$(aws sts get-caller-identity --output json 2>/dev/null)" \
+  || die "Could not authenticate. Learner Lab credentials expire; refresh them and retry."
+ACCOUNT_ID="$(printf '%s' "${IDENTITY}" | python3 -c 'import json,sys; print(json.load(sys.stdin)["Account"])')"
+CALLER_ARN="$(printf '%s' "${IDENTITY}" | python3 -c 'import json,sys; print(json.load(sys.stdin)["Arn"])')"
+echo "Account:  ${ACCOUNT_ID}"
+echo "Identity: ${CALLER_ARN}"
+echo "Region:   ${REGION}"
+echo "Stack:    ${STACK}"
+# Printed so the deployment screenshot carries Account ID, Region and time,
+# which is what the assignment asks evidence to show.
+echo "Time:     $(date -u '+%Y-%m-%dT%H:%M:%SZ') (UTC)"
+
+say "Locating LabRole"
+LAB_ROLE_ARN="${LAB_ROLE_ARN:-}"
+if [[ -z "${LAB_ROLE_ARN}" ]]; then
+  LAB_ROLE_ARN="$(aws iam get-role --role-name LabRole \
+      --query 'Role.Arn' --output text 2>/dev/null || true)"
+fi
+if [[ -z "${LAB_ROLE_ARN}" || "${LAB_ROLE_ARN}" == "None" ]]; then
+  LAB_ROLE_ARN="arn:aws:iam::${ACCOUNT_ID}:role/LabRole"
+  echo "iam:GetRole was denied, which is normal in the lab."
+  echo "Assuming the conventional ARN: ${LAB_ROLE_ARN}"
+else
+  echo "Found: ${LAB_ROLE_ARN}"
+fi
+
+# --- validate locally before spending a deployment -------------------------
+say "Validating the template"
+python3 "${ROOT}/infra/validate_template.py"
+aws cloudformation validate-template \
+    --template-body "file://${ROOT}/infra/template-week1.yaml" \
+    --region "${REGION}" >/dev/null \
+  && echo "aws cloudformation validate-template: OK"
+
+# --- JWT signing key in SSM Parameter Store --------------------------------
+say "JWT signing key"
+SECRET_PARAM="/${PROJECT}/${STAGE}/jwt-secret"
+if aws ssm get-parameter --name "${SECRET_PARAM}" --with-decryption \
+     --region "${REGION}" >/dev/null 2>&1; then
+  echo "Reusing the existing SecureString at ${SECRET_PARAM}"
+else
+  echo "Creating a new 64-character random key at ${SECRET_PARAM}"
+  NEW_SECRET="$(python3 -c 'import secrets; print(secrets.token_urlsafe(48))')"
+  aws ssm put-parameter --name "${SECRET_PARAM}" --type SecureString \
+      --value "${NEW_SECRET}" --region "${REGION}" \
+      --tags "Key=Project,Value=${PROJECT}" "Key=Owner,Value=${OWNER_TAG}" >/dev/null \
+    || die "Could not write the SSM parameter. Check that the lab allows ssm:PutParameter."
+  unset NEW_SECRET
+fi
+# Confirm it can actually be read back with decryption, because that is what
+# the functions do at cold start. Failing here is far cheaper than failing
+# inside Lambda after the stack is up.
+aws ssm get-parameter --name "${SECRET_PARAM}" --with-decryption --region "${REGION}" \
+    --query 'Parameter.Name' --output text >/dev/null \
+  || die "The parameter exists but cannot be decrypted. Lambda would fail the same way."
+echo "Read-back with decryption: OK"
+
+say "Administrator registration code"
+# Admin accounts can read the question bank including answer keys, so creating
+# one requires this code. Without it configured, the API refuses admin
+# registration outright.
+ADMIN_CODE_PARAM="/${PROJECT}/${STAGE}/admin-code"
+if aws ssm get-parameter --name "${ADMIN_CODE_PARAM}" --with-decryption \
+     --region "${REGION}" >/dev/null 2>&1; then
+  echo "Reusing the existing code at ${ADMIN_CODE_PARAM}"
+else
+  echo "Creating a new administrator registration code at ${ADMIN_CODE_PARAM}"
+  NEW_CODE="$(python3 -c 'import secrets; print(secrets.token_urlsafe(24))')"
+  aws ssm put-parameter --name "${ADMIN_CODE_PARAM}" --type SecureString \
+      --value "${NEW_CODE}" --region "${REGION}" \
+      --tags "Key=Project,Value=${PROJECT}" "Key=Owner,Value=${OWNER_TAG}" >/dev/null \
+    || die "Could not write the admin code parameter."
+  unset NEW_CODE
+fi
+echo "Retrieve it when you need to create the admin account:"
+echo "  aws ssm get-parameter --name ${ADMIN_CODE_PARAM} --with-decryption --query Parameter.Value --output text"
+
+# --- build and upload the function code ------------------------------------
+say "Building deployment packages"
+bash "${ROOT}/infra/package.sh"
+
+CODE_BUCKET="${PROJECT}-code-${ACCOUNT_ID}-${REGION}"
+say "Code bucket ${CODE_BUCKET}"
+if aws s3api head-bucket --bucket "${CODE_BUCKET}" --region "${REGION}" 2>/dev/null; then
+  echo "Bucket already exists."
+else
+  echo "Creating bucket."
+  if [[ "${REGION}" == "us-east-1" ]]; then
+    aws s3api create-bucket --bucket "${CODE_BUCKET}" --region "${REGION}" >/dev/null
+  else
+    aws s3api create-bucket --bucket "${CODE_BUCKET}" --region "${REGION}" \
+        --create-bucket-configuration "LocationConstraint=${REGION}" >/dev/null
+  fi
+  aws s3api put-public-access-block --bucket "${CODE_BUCKET}" \
+      --public-access-block-configuration \
+      'BlockPublicAcls=true,IgnorePublicAcls=true,BlockPublicPolicy=true,RestrictPublicBuckets=true' \
+      --region "${REGION}"
+  aws s3api put-bucket-encryption --bucket "${CODE_BUCKET}" --region "${REGION}" \
+      --server-side-encryption-configuration \
+      '{"Rules":[{"ApplyServerSideEncryptionByDefault":{"SSEAlgorithm":"AES256"}}]}'
+  aws s3api put-bucket-tagging --bucket "${CODE_BUCKET}" --region "${REGION}" \
+      --tagging "TagSet=[{Key=Project,Value=${PROJECT}},{Key=Owner,Value=${OWNER_TAG}}]"
+fi
+
+say "Uploading function code"
+declare -A CODE_KEYS
+for fn in auth exams submissions grading reports; do
+  zip_path="${ROOT}/build/${fn}.zip"
+  # The object key carries the content hash, so a code change produces a new
+  # key, which is what makes CloudFormation notice and update the function.
+  # Uploading to a fixed key would leave the old code running.
+  hash="$(python3 - "$zip_path" <<'PY'
+import hashlib, sys
+print(hashlib.sha256(open(sys.argv[1], "rb").read()).hexdigest()[:16])
+PY
+)"
+  key="code/${STAGE}/${fn}-${hash}.zip"
+  aws s3 cp "${zip_path}" "s3://${CODE_BUCKET}/${key}" --region "${REGION}" --only-show-errors
+  CODE_KEYS[$fn]="${key}"
+  printf '  %-12s -> %s\n' "${fn}" "${key}"
+done
+
+# --- deploy ----------------------------------------------------------------
+say "Deploying stack ${STACK}"
+# No --capabilities flag is needed: the template creates no IAM resources.
+aws cloudformation deploy \
+  --template-file "${ROOT}/infra/template-week1.yaml" \
+  --stack-name "${STACK}" \
+  --region "${REGION}" \
+  --no-fail-on-empty-changeset \
+  --tags "Project=${PROJECT}" "Owner=${OWNER_TAG}" "Stage=${STAGE}" \
+  --parameter-overrides \
+    "ProjectName=${PROJECT}" \
+    "Stage=${STAGE}" \
+    "OwnerTag=${OWNER_TAG}" \
+    "LabRoleArn=${LAB_ROLE_ARN}" \
+    "CodeBucket=${CODE_BUCKET}" \
+    "CodeKeyAuth=${CODE_KEYS[auth]}" \
+    "CodeKeyExams=${CODE_KEYS[exams]}" \
+    "CodeKeySubmissions=${CODE_KEYS[submissions]}" \
+    "CodeKeyGrading=${CODE_KEYS[grading]}" \
+    "CodeKeyReports=${CODE_KEYS[reports]}" \
+    "JwtSecretParam=${SECRET_PARAM}" \
+    "AdminCodeParam=${ADMIN_CODE_PARAM}" \
+    "AlertEmail=${ALERT_EMAIL}"
+
+# --- force the stage to serve the current API definition -------------------
+# AWS::ApiGateway::Deployment is an immutable snapshot. Editing the OpenAPI
+# body updates the RestApi but does NOT replace the Deployment, so the stage
+# would keep serving the previous routes. An explicit create-deployment after
+# every stack update is the simplest reliable fix.
+say "Redeploying the API stage"
+REST_API_ID="$(aws cloudformation describe-stacks --stack-name "${STACK}" --region "${REGION}" \
+  --query "Stacks[0].Outputs[?OutputKey=='RestApiId'].OutputValue" --output text)"
+aws apigateway create-deployment --rest-api-id "${REST_API_ID}" \
+    --stage-name "${STAGE}" --region "${REGION}" \
+    --description "redeploy $(date -u '+%Y-%m-%dT%H:%M:%SZ')" >/dev/null
+echo "Stage ${STAGE} now serves the current definition."
+
+# --- outputs ---------------------------------------------------------------
+say "Stack outputs"
+aws cloudformation describe-stacks --stack-name "${STACK}" --region "${REGION}" \
+  --query 'Stacks[0].Outputs[].[OutputKey,OutputValue]' --output table
+
+API_URL="$(aws cloudformation describe-stacks --stack-name "${STACK}" --region "${REGION}" \
+  --query "Stacks[0].Outputs[?OutputKey=='ApiBaseUrl'].OutputValue" --output text)"
+
+cat <<EOF
+
+Deployed at $(date -u '+%Y-%m-%dT%H:%M:%SZ') UTC
+Account ${ACCOUNT_ID} / region ${REGION}
+
+Next steps:
+  export API_BASE_URL="${API_URL}"
+  ./infra/verify.sh
+  pytest tests/integration -v
+
+EOF
+if [[ -n "${ALERT_EMAIL}" ]]; then
+  echo "Check ${ALERT_EMAIL} and click the SNS confirmation link, or no alerts will arrive."
+fi
