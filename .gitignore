@@ -1,0 +1,65 @@
+# --- secrets: never commit any of these -------------------------------------
+# AWS Learner Lab credentials are temporary, but committing them still exposes
+# the account for the life of the session, and git history is forever.
+.env
+.env.*
+!.env.example
+aws-creds.*
+credentials
+*.pem
+*.key
+*.p12
+*.pfx
+.aws/
+# Cached JWTs from the load-test seeding script: real bearer tokens.
+load-tests/tokens.json
+
+# --- Python -----------------------------------------------------------------
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.eggs/
+dist/
+.venv/
+venv/
+env/
+ENV/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+.coverage.*
+htmlcov/
+coverage.xml
+.tox/
+
+# --- build artefacts --------------------------------------------------------
+# Lambda zips are rebuilt by infra/package.sh from source, so there is no
+# reason to version them.
+build/
+*.zip
+packaged-template.yaml
+
+# --- load test output -------------------------------------------------------
+# Generated results are large and machine-specific. Keep the ones that go in
+# the report under evidence/ instead.
+load-tests/results/*
+!load-tests/results/.gitkeep
+!load-tests/results/model-prediction.json
+
+# --- editors and OS ---------------------------------------------------------
+.vscode/*
+!.vscode/settings.json.example
+.idea/
+*.swp
+*~
+.DS_Store
+Thumbs.db
+
+# --- evidence ---------------------------------------------------------------
+# Screenshots and video are committed deliberately, but keep scratch files out.
+evidence/**/*.tmp
+evidence/scratch/
+*.log
+!evidence/**/*.log
