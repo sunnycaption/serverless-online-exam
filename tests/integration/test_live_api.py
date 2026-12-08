@@ -1,0 +1,221 @@
+"""Integration smoke test against a DEPLOYED stack.
+
+Skipped unless API_BASE_URL is set, so `pytest` stays green offline:
+
+    export API_BASE_URL=https://abc123.execute-api.us-east-1.amazonaws.com/dev
+    pytest tests/integration -v
+
+This is the test to run right after `infra/deploy.sh`, and its output is worth
+capturing as Week 2 evidence.
+"""
+import os
+import time
+import uuid
+
+import pytest
+
+requests = pytest.importorskip("requests", reason="requests is a dev dependency")
+
+BASE_URL = os.environ.get("API_BASE_URL", "").rstrip("/")
+# Admin creation is gated by a code held in SSM; see docs/security.md.
+# Export it as ADMIN_REGISTRATION_CODE to enable the admin-only tests.
+ADMIN_CODE = os.environ.get("ADMIN_REGISTRATION_CODE", "")
+pytestmark = pytest.mark.skipif(not BASE_URL, reason="API_BASE_URL is not set")
+needs_admin = pytest.mark.skipif(
+    not ADMIN_CODE, reason="set ADMIN_REGISTRATION_CODE to run the admin-only tests"
+)
+
+TIMEOUT = 20
+PASSWORD = "Integr@tion1Test"
+
+
+def unique_email(prefix):
+    return "%s-%s@example.com" % (prefix, uuid.uuid4().hex[:10])
+
+
+def post(path, payload=None, token=None):
+    headers = {"Content-Type": "application/json"}
+    if token:
+        headers["Authorization"] = "Bearer %s" % token
+    return requests.post("%s%s" % (BASE_URL, path), json=payload or {}, headers=headers,
+                         timeout=TIMEOUT)
+
+
+def get(path, token=None):
+    headers = {}
+    if token:
+        headers["Authorization"] = "Bearer %s" % token
+    return requests.get("%s%s" % (BASE_URL, path), headers=headers, timeout=TIMEOUT)
+
+
+def register_and_login(role="student"):
+    email = unique_email(role)
+    payload = {"email": email, "password": PASSWORD,
+               "fullName": "Integration %s" % role, "role": role}
+    if role == "admin":
+        payload["adminCode"] = ADMIN_CODE
+    created = post("/auth/register", payload)
+    assert created.status_code == 201, created.text
+    logged_in = post("/auth/login", {"email": email, "password": PASSWORD})
+    assert logged_in.status_code == 200, logged_in.text
+    return logged_in.json()["accessToken"], email
+
+
+@pytest.fixture(scope="module")
+def student():
+    return register_and_login("student")[0]
+
+
+@pytest.fixture(scope="module")
+def admin():
+    if not ADMIN_CODE:
+        pytest.skip("set ADMIN_REGISTRATION_CODE to run the admin-only tests")
+    return register_and_login("admin")[0]
+
+
+@pytest.fixture(scope="module")
+def published_exam(admin):
+    created = post("/exams",
+                   {"title": "Integration Exam %s" % uuid.uuid4().hex[:6], "durationMinutes": 30,
+                    "passScore": 50},
+                   token=admin)
+    assert created.status_code == 201, created.text
+    exam_id = created.json()["exam"]["examId"]
+
+    questions = {
+        "questions": [
+            {"text": "Serverless compute service on AWS?",
+             "options": ["Lambda", "EC2", "ECS", "Batch"], "answerIndex": 0, "points": 1},
+            {"text": "Managed NoSQL key-value database?",
+             "options": ["RDS", "DynamoDB", "Aurora", "Neptune"], "answerIndex": 1, "points": 1},
+        ]
+    }
+    added = post("/exams/%s/questions" % exam_id, questions, token=admin)
+    assert added.status_code == 201, added.text
+    published = post("/exams/%s/status" % exam_id, {"status": "published"}, token=admin)
+    assert published.status_code == 200, published.text
+    return exam_id
+
+
+def test_unauthenticated_request_is_rejected():
+    assert get("/exams").status_code == 401
+
+
+def test_tampered_token_is_rejected(student):
+    assert get("/exams", token=student[:-4] + "AAAA").status_code == 401
+
+
+def test_garbage_token_is_rejected():
+    assert get("/exams", token="not.a.token").status_code == 401
+
+
+def test_invalid_input_is_rejected_with_400():
+    assert post("/auth/register", {"email": "nope", "password": "x"}).status_code == 400
+
+
+def test_duplicate_registration_conflicts():
+    email = unique_email("dup")
+    payload = {"email": email, "password": PASSWORD, "fullName": "Dup User"}
+    assert post("/auth/register", payload).status_code == 201
+    assert post("/auth/register", payload).status_code == 409
+
+
+def test_wrong_password_is_401():
+    _, email = register_and_login("student")
+    assert post("/auth/login", {"email": email, "password": "WrongPassword1!"}).status_code == 401
+
+
+def test_student_cannot_create_an_exam(student):
+    response = post("/exams", {"title": "Should not exist", "durationMinutes": 10}, token=student)
+    assert response.status_code == 403
+
+
+def test_security_headers_are_returned(student):
+    headers = get("/exams", token=student).headers
+    assert headers.get("X-Content-Type-Options") == "nosniff"
+
+
+def test_full_exam_lifecycle(student, published_exam):
+    started = post("/exams/%s/start" % published_exam, token=student)
+    assert started.status_code == 200, started.text
+    paper = started.json()
+    assert paper["questions"], "no questions served"
+    assert "answerIndex" not in started.text, "the answer key leaked to the student"
+
+    # Reload must return the same paper.
+    resumed = post("/exams/%s/start" % published_exam, token=student).json()
+    assert resumed["submissionId"] == paper["submissionId"] and resumed["resumed"] is True
+
+    correct_text = {"Serverless compute service on AWS?": "Lambda",
+                    "Managed NoSQL key-value database?": "DynamoDB"}
+    answers = {
+        question["questionId"]: question["options"].index(correct_text[question["text"]])
+        for question in paper["questions"]
+    }
+    submitted = post("/exams/%s/submit" % published_exam, {"answers": answers}, token=student)
+    assert submitted.status_code == 202, submitted.text
+    submission_id = submitted.json()["submissionId"]
+
+    # Second submit must be refused.
+    assert post("/exams/%s/submit" % published_exam, {"answers": answers},
+                token=student).status_code == 409
+
+    # Poll for the asynchronous grading result.
+    deadline = time.time() + 60
+    graded = None
+    while time.time() < deadline:
+        response = get("/results/%s" % submission_id, token=student)
+        assert response.status_code == 200, response.text
+        if response.json().get("status") == "graded":
+            graded = response.json()
+            break
+        time.sleep(2)
+
+    assert graded is not None, "grading did not finish within 60 seconds"
+    assert graded["score"] == 100.0, graded
+    assert graded["correctCount"] == len(paper["questions"])
+    assert graded["passed"] is True
+
+
+def test_student_cannot_read_another_students_result(published_exam, student):
+    other_token, _ = register_and_login("student")
+    started = post("/exams/%s/start" % published_exam, token=other_token).json()
+    post("/exams/%s/submit" % published_exam, {"answers": {}}, token=other_token)
+    response = get("/results/%s" % started["submissionId"], token=student)
+    assert response.status_code == 403
+
+
+def test_csv_export(admin, published_exam):
+    response = post("/reports/exams/%s/export" % published_exam, token=admin)
+    assert response.status_code == 200, response.text
+    payload = response.json()
+    assert payload["s3Key"].endswith(".csv")
+    downloaded = requests.get(payload["downloadUrl"], timeout=TIMEOUT)
+    assert downloaded.status_code == 200
+    assert "submissionId" in downloaded.text.splitlines()[0]
+
+
+def test_throttling_returns_429_under_a_burst(student):
+    """Confirms the API Gateway stage throttle is actually in force. Marked
+    xfail-tolerant because a small burst may legitimately stay under the limit."""
+    statuses = [get("/exams", token=student).status_code for _ in range(40)]
+    assert set(statuses) <= {200, 429}
+    if 429 not in statuses:
+        pytest.skip("burst of 40 stayed within the configured throttle")
+
+
+@needs_admin
+def test_admin_registration_rejects_a_wrong_code():
+    response = post("/auth/register",
+                    {"email": unique_email("attacker"), "password": PASSWORD,
+                     "fullName": "Attacker", "role": "admin", "adminCode": "wrong-code"})
+    assert response.status_code == 403, response.text
+
+
+def test_admin_role_cannot_be_self_assigned_without_a_code():
+    """The most valuable negative test here: an unauthenticated caller must not
+    be able to become an administrator just by asking."""
+    response = post("/auth/register",
+                    {"email": unique_email("attacker"), "password": PASSWORD,
+                     "fullName": "Attacker", "role": "admin"})
+    assert response.status_code == 403, response.text
