@@ -13,9 +13,10 @@ server-side per attempt, submit once, and are graded asynchronously through a
 queue. Staff export cohort results as CSV from S3.
 
 **Status:** Week 1 foundation. Code, infrastructure, tests and documentation are
-complete and verified offline. AWS deployment is pending and must be performed
-on the student's AWS Academy Learner Lab account — see
-[`PROGRESS.md`](PROGRESS.md) for exactly what is done and what is not.
+complete and verified offline; the Docker environment and both deployment
+scripts have been executed and verified too. AWS deployment is pending and must
+be performed on the student's AWS Academy Learner Lab account — see
+[`PROGRESS.md`](PROGRESS.md) for exactly what is done, what is not, and why.
 
 ---
 
@@ -73,7 +74,7 @@ API Gateway REST  -- stage throttle 100 rps, burst 200
 | Monitoring | CloudWatch + SNS | 12 alarms, 1 dashboard |
 | IaC | **plain CloudFormation** | no SAM CLI needed; creates no IAM resources |
 | Auth | self-implemented JWT HS256 | no Cognito; stdlib `hmac` only |
-| Tests | pytest | 280 offline, 14 against a live stack |
+| Tests | pytest | 289 offline, 14 against a live stack |
 | Load | Locust | plus an Erlang-B capacity model |
 
 **Zero runtime dependencies.** The functions import only the Python standard
@@ -114,7 +115,7 @@ python3 -m venv .venv && source .venv/bin/activate
 pip install -r requirements-dev.txt
 
 # 3. Run everything that works without AWS
-python3 -m pytest tests/unit -q         # 280 tests, about 4 seconds
+python3 -m pytest tests/unit -q         # 289 tests, about 4 seconds
 python3 infra/validate_template.py      # 11 rule classes over the template
 bash infra/package.sh                   # build the five Lambda zips
 python3 load-tests/concurrency_model.py # capacity prediction
@@ -149,6 +150,8 @@ docker compose run --rm validate
 | SQS grading | `src/grading/handler.py`, DLQ, idempotent, partial batch failure | verified offline |
 | CSV score report on S3 | `src/reports/handler.py` | verified offline |
 | Load test beyond 200 users, measure throttling | `load-tests/` | predicted; **measurement pending** |
+| Docker environment | `Dockerfile`, `docker-compose.yml` | **verified: 289 tests pass in a container** |
+| Deployment scripts | `infra/deploy.sh`, `infra/verify.sh` | **verified against a mock AWS CLI**, 9 regression tests |
 | CloudWatch alarms on throttles and errors with SNS | 12 alarms in the template | code complete, not deployed |
 | Hardened JWT and input validation on every endpoint | `docs/security.md` | verified offline |
 | Cost of the load test and at larger scale | `docs/cost-estimation.md`, `scripts/cost_model.py` | estimated; **actual pending** |
@@ -171,6 +174,11 @@ docker compose run --rm validate
 * **More Lambda memory is free for CPU-bound work.** Measured: PBKDF2 at 210,000
   iterations is ~32 ms on a full core, and GB-seconds stays constant as memory
   rises, so 512 MB buys 4× lower login latency at the same compute cost.
+* **Eleven bugs were found by running things, not by writing them.** Four of
+  them — a leaked signing key on a command line, a compose file that broke
+  outside one specific image, and two wrong values in evidence output — only
+  appeared once the Docker daemon and the deployment scripts were actually
+  executed. `PROGRESS.md` lists all eleven.
 
 ## Honest status
 

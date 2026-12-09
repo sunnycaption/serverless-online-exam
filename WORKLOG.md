@@ -50,6 +50,11 @@ resources were created; the session had no AWS access. See
 | 2026-12-09 | Cost model | Verified unit prices, per-attempt inventory from code | VERIFIED | executed; self-check for linearity |
 | 2026-12-09 | Documentation | 11 documents plus README, PROGRESS, SESSION_HANDOFF | COMPLETED | `docs/` |
 | 2026-12-09 | Security review | Found and fixed self-assignable admin role | VERIFIED | 6 new tests |
+| 2026-12-09 | Docker daemon brought up | Started dockerd; registry blocked, so assembled a base image with `docker import` | VERIFIED | `evidence/week1/docker-verification.txt` |
+| 2026-12-09 | Docker compose exercised | All three default services run; found and fixed a missing `working_dir` | VERIFIED | same file; 289 tests pass in a container |
+| 2026-12-09 | Mock AWS CLI harness | `deploy.sh` and `verify.sh` run end to end, 23 calls audited | VERIFIED | `evidence/week1/deploy-dryrun-mock-aws.txt` |
+| 2026-12-09 | Deployment script audit | Found the signing key being passed on a command line; fixed | VERIFIED | 9 regression tests |
+| 2026-12-09 | AWS reachability proven | Every endpoint returns `CONNECT tunnel failed, 403`; recorded rather than assumed | VERIFIED | `PROGRESS.md` section 2 |
 
 ### My own work
 
@@ -59,6 +64,7 @@ names so the two tables line up.
 | Date | Task | Description | Hours | Status | Evidence |
 |---|---|---|---|---|---|
 | | Install tools | Docker Desktop, AWS CLI v2, Python, venv | | | `evidence/week1/environment-audit.txt` |
+| | Build the Docker image properly | `docker compose build` (verifies the apt and pip layers, which the sandbox could not) | | | `docker compose run --rm tests` |
 | | Review the code | Read and understand JWT, shuffle, grading idempotency, the template | | | notes |
 | | Push to GitHub | Create the repository, push `main` | | | repository URL |
 | | Deploy Week 1 | `infra/deploy.sh` on the Learner Lab | | | `evidence/week1/deploy-output.txt` |

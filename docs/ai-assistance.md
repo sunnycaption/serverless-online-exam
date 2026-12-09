@@ -67,10 +67,19 @@ the following were actually executed:
 | Capacity model and Erlang-B analysis | executed, agreed within expected error |
 | Cost model | executed, with a self-check for linearity |
 | PBKDF2 cost | measured, not assumed |
+| Docker daemon started, all compose services run | 289 tests pass in a container |
+| `deploy.sh` and `verify.sh` dry-run against a mock AWS CLI | both complete; 23 calls audited |
 
 What could **not** be verified without AWS: that the template deploys, that the
 API responds, that throttling behaves as predicted, that alarms fire and SNS
 email arrives. Those are Week 1 and Week 2 work on the student's side.
+
+Of the three original blockers, **Docker was resolved** (the daemon was started
+and a base image assembled without a registry), **AWS was proven impossible**
+rather than assumed (every endpoint returns `CONNECT tunnel failed, 403` from
+the egress proxy, and package installs are refused by the same policy), and
+**GitHub needs one action from the student** (connect GitHub in claude.ai
+Settings → Connectors; the network is fine, the authorisation is not).
 
 ## 5. Bugs the AI found in its own work
 
@@ -101,9 +110,25 @@ viva material:
    made themselves an administrator and read every answer key. Now gated by a
    code held in SSM, failing closed, with six tests.
 
-Item 7 is the one worth remembering: it was found by writing the security
-documentation, not by testing. Describing a system carefully is itself a way of
-finding its holes.
+8. **`deploy.sh` put the JWT signing key on a command line.** Found by auditing
+   the argument vectors the script sends. `ps aux` would have shown the key to
+   any other user of the machine. Now passed through a 0600 temp file.
+9. **`docker-compose.yml` depended on the image's `WORKDIR`**, so three
+   services started in `/` and every relative path failed. Found only by
+   actually running compose, which needed the daemon brought up first.
+10. **`verify.sh` printed the HTTP status `000000`** — `curl -w` emits `000` on
+    failure and `|| echo "000"` added another. Plus a misaligned status column,
+    in output that gets submitted as evidence.
+11. **The offline base image populated only `/bin`**, breaking every
+    `#!/usr/bin/env` shebang with a famously unhelpful error message.
+
+Two of these are worth remembering for different reasons. **Item 7** was found
+by writing the security documentation, not by testing: describing a system
+carefully is itself a way of finding its holes. **Items 8 to 10** were found by
+*running* things that had only been written — the daemon, the deploy script, the
+verify script. Code that has never been executed should not be assumed correct,
+which is exactly the distinction `PROGRESS.md` draws between COMPLETED and
+VERIFIED.
 
 ## 6. Preparing for the oral examination
 

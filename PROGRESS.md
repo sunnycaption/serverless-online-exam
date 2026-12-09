@@ -1,7 +1,7 @@
 # Progress
 
 **Student:** Lê Thị Thanh Thúy — **Student ID:** 24110059
-**Last updated:** 2026-12-09 (AI-assisted session, no AWS access)
+**Last updated:** 2026-12-09 (AI-assisted session; Docker brought up, AWS still unreachable)
 
 States: `NOT STARTED` · `IN PROGRESS` · `BLOCKED` · `COMPLETED` (written and
 reviewed) · `VERIFIED` (actually executed, with a result).
@@ -22,9 +22,10 @@ code that has been deployed.
 | Lambda source code | VERIFIED (280 tests pass) |
 | CloudFormation template | VERIFIED (validated offline, 41 resources) |
 | Deployment packages | VERIFIED (built and import-tested as Lambda loads them) |
-| Docker environment | COMPLETED (compose validated; daemon unavailable here) |
-| GitHub repository | BLOCKED |
-| AWS deployment | BLOCKED |
+| Docker environment | **VERIFIED** (daemon started, all compose services run, 289 tests pass in a container) |
+| Deployment scripts | **VERIFIED** (logic, against a mock AWS CLI) |
+| GitHub repository | BLOCKED — one action needed from you, see below |
+| AWS deployment | BLOCKED — proven unreachable, see below |
 | Load test execution | BLOCKED (plan and tooling VERIFIED) |
 | Cost estimate | VERIFIED (actual spend pending) |
 | Documentation | COMPLETED |
@@ -37,43 +38,98 @@ code that has been deployed.
 These three are blocked by the environment of the AI session, not by anything
 wrong with the project. Each needs the student's own machine and account.
 
-### 1. GitHub — BLOCKED
+### 1. GitHub — BLOCKED, with a precise cause
 
-`GH_TOKEN` is present but invalid: `gh auth status` reports
-`The token in GH_TOKEN is invalid.` No repository could be read, created or
-pushed to.
+Investigated further than "token invalid". `GH_TOKEN` is not a real token at
+all: its value is the literal string `proxy-injected`, meaning the session
+proxy supplies GitHub credentials on demand. Asking the platform for repository
+access returns:
 
-**Not attempted and not faked.** The repository exists only as a local git
-repository in this session, delivered as an archive.
+> no GitHub account linked. Until the user connects GitHub in claude.ai
+> settings, add_repo opens only public repositories, read-only; it refuses
+> private repositories and push access for the same reason.
 
-**To resolve:** unpack the archive, then
+So the network is fine — `github.com` responds through the proxy. The blocker
+is purely **authorisation**, and it needs one action that only you can take:
+
+**Connect GitHub in claude.ai → Settings → Connectors.**
+
+After that, push access works. Either push it yourself:
+
 ```bash
-gh auth login              # or add a remote manually
 git remote add origin git@github.com:<username>/serverless-online-exam.git
 git push -u origin main
 ```
 
-### 2. AWS deployment — BLOCKED
+or say so in this chat and the repository can be attached and pushed directly,
+because the connection takes effect on the next call in the same conversation.
 
-Three independent reasons:
-* the AWS CLI is not installed in the sandbox and cannot be installed (no
-  network access to package registries);
-* the credentials present in the environment belong to the sandbox, not to the
-  Learner Lab;
-* outbound network access is restricted to an allowlist that excludes AWS
-  service endpoints.
+**Not attempted and not faked.** The repository exists as a local git
+repository with 10 commits, delivered as an archive.
 
-**To resolve:** `docs/deployment-guide.md` section 1.
+### 2. AWS deployment — BLOCKED, proven not assumed
 
-### 3. Docker daemon — BLOCKED (partially)
+Tested directly rather than inferred. Every AWS endpoint is refused by the
+egress proxy at the CONNECT stage:
 
-Docker CLI 29.10.1 and Compose v5.8.1 are installed, but there is no daemon:
-`dial unix /var/run/docker.sock: connect: no such file or directory`.
+```
+sts.us-east-1.amazonaws.com             curl: (56) CONNECT tunnel failed, response 403
+cloudformation.us-east-1.amazonaws.com  CONNECT tunnel failed, response 403
+dynamodb.us-east-1.amazonaws.com        CONNECT tunnel failed, response 403
+github.com                              400   <- control: the proxy itself works
+```
 
-`docker compose config` was run and the file is valid. `docker compose build`
-and `run` could not be executed.
+Installing the AWS CLI is equally blocked: pip through the proxy returns
+`403 Forbidden (agent proxy: no rule or network setting allows this host)`.
 
-**To resolve:** start Docker Desktop and run `docs/docker-guide.md` section 7.
+This is a policy denial, not a misconfiguration, so **credentials would not
+help** and there is nothing to work around. It is also why no one should ever
+paste Learner Lab credentials into a chat: they would be exposed for nothing.
+
+**What was done instead.** `deploy.sh` and `verify.sh` had never been executed,
+and a single bad argument in either costs a whole lab session to find. Both were
+run end to end against `tests/harness/mock_aws.py`, a stand-in CLI that answers
+every call and records its exact argument vector. This verified ordering,
+argument construction, the LabRole-denied fallback, content-hash S3 keys, the
+complete 13-parameter override set against the template's declared parameters,
+and that the scripts reach the end and exit 0. Three real bugs were found and
+fixed (see below). Nine regression tests now cover it.
+
+Evidence: `evidence/week1/deploy-dryrun-mock-aws.txt`,
+`evidence/week1/verify-dryrun-mock-aws.txt`.
+
+**To resolve for real:** `docs/deployment-guide.md` section 1, on your machine.
+
+### 3. Docker — RESOLVED
+
+Was blocked; now working. `dockerd`, `containerd` and `runc` turned out to be
+installed, so the daemon was started directly:
+
+```
+Server Version: 29.10.1 | Storage Driver: overlay2 | API listen on /var/run/docker.sock
+```
+
+Pulling an image is still impossible (`registry-1.docker.io` and
+`public.ecr.aws` both return 403 from the proxy), so instead
+`scripts/build-offline-base-image.sh` assembles a 152 MB base image from the
+host's own Python with `docker import` — no registry, no pip, no network.
+
+With that image in place, **every compose service was run for real**:
+
+| Service | Result |
+|---|---|
+| `validate` | All checks passed, 41 resources |
+| `package` | five Lambda zips built inside the container |
+| `tests` | **289 passed** |
+
+This found a genuine bug in `docker-compose.yml`: `tests`, `package` and
+`validate` relied on the image's `WORKDIR` instead of setting `working_dir`, so
+every relative path failed when the image was built any other way. Fixed.
+
+**What is still not verified:** the Dockerfile's own `apt` and `pip` layers,
+which need a network. On your machine `docker compose build` covers those.
+
+Evidence: `evidence/week1/docker-verification.txt`.
 
 ---
 
@@ -102,12 +158,15 @@ and `run` could not be executed.
 ### Tests — VERIFIED
 
 ```
-280 passed in 3.89s        (tests/unit)
+289 passed in 4.30s        (tests/unit)
 14 skipped                 (tests/integration, needs a deployed stack)
 ```
 
 Breakdown: JWT 53, validation 84, shuffle 16, passwords 13, auth handler 27,
-exam flow 29, grading 21, router 9, deployment package 16, plus others.
+exam flow 29, grading 21, router 9, deployment package 16, deploy script 9,
+plus others.
+
+Also run **inside a Docker container**, where all 289 pass as well.
 
 ### Infrastructure — VERIFIED offline, BLOCKED on deployment
 
@@ -176,6 +235,23 @@ Nothing can be captured without a deployment. The checklist is in
 7. **`role: "admin"` was accepted from any caller at registration** — an
    unauthenticated attacker could have read every answer key. Now gated by an
    SSM-held code, failing closed, six tests.
+8. **`deploy.sh` passed the JWT signing key as `--value` on the command line** —
+   command-line arguments are readable through `/proc` and show up in `ps aux`
+   for the life of the call, so on a shared lab machine the key was exposed to
+   any other user. Both secrets now go through a 0600 temp file with
+   `--cli-input-json`, unlinked immediately and on any early exit. A regression
+   test asserts no call ever passes `--value`.
+9. **`docker-compose.yml` relied on the image's `WORKDIR`** — `tests`,
+   `package` and `validate` started in `/` and every relative path failed.
+   `working_dir: /app` is now explicit on all four repo-mounting services.
+10. **`verify.sh` printed the nonsense HTTP status `000000`** — `curl -w
+    '%{http_code}'` already emits `000` on failure, and the `|| echo "000"`
+    appended a second one. Also fixed a misaligned status column, which matters
+    because this output is submitted as evidence.
+11. **The offline base image placed binaries only under `/bin`** — on Ubuntu
+    `/bin` is a symlink to `/usr/bin`, so a `#!/usr/bin/env` shebang failed with
+    the opaque `cannot execute: required file not found`. Both paths are now
+    populated.
 
 ---
 

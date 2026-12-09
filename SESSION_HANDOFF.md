@@ -1,7 +1,8 @@
 # Session handoff
 
-**Written:** 2026-12-09, at the end of an AI-assisted session with no AWS,
-Docker daemon or GitHub access.
+**Written:** 2026-12-09, at the end of an AI-assisted session. Docker was
+brought up and verified during the session; AWS and GitHub remain blocked, with
+precise causes recorded below.
 **Student:** Lê Thị Thanh Thúy — **Student ID:** 24110059
 
 Read this first if you are resuming work, whether you are the student or a later
@@ -59,8 +60,9 @@ evidence/   empty; checklist in evidence/README.md
 | pytest, PyJWT, PyYAML, requests | available | `pip install -r requirements-dev.txt` |
 | boto3, locust, bcrypt | **not installed**, no network | install them; none is needed by Lambda |
 | AWS CLI | **not installed**, cannot be | install v2 |
-| Docker CLI 29.10.1 | installed, **no daemon** | start Docker Desktop |
-| GitHub (`gh` 2.89.0) | installed, **token invalid** | `gh auth login` |
+| Docker | **daemon started and verified**; 289 tests ran in a container | start Docker Desktop |
+| Docker registry | **403 from the proxy**; base image assembled with `scripts/build-offline-base-image.sh` | normal `docker compose build` works for you |
+| GitHub (`gh` 2.89.0) | installed, **no account linked to claude.ai** | connect GitHub in claude.ai → Settings → Connectors |
 | AWS credentials | sandbox only, not the lab | `source scripts/set-aws-creds.sh` |
 
 ## 5. AWS authentication
@@ -114,9 +116,21 @@ resources; `docs/deployment-guide.md` section 3 lists them.
 * **`pip install boto3`** — DNS resolution fails; no package registry access.
   Worked around by making the code lazily import boto3 and writing a
   dependency-free DynamoDB serializer, so the modules are testable without it.
-* **`docker info`** — no daemon socket. Worked around with
-  `docker compose config`, which validates without a daemon.
-* **`gh auth status`** — token invalid. No workaround; GitHub is untouched.
+* **`docker info`** — no daemon socket at first. **Resolved**: `dockerd`,
+  `containerd` and `runc` were installed, so the daemon was started by hand.
+* **`docker pull`** — `registry-1.docker.io` and `public.ecr.aws` both return
+  403 from the egress proxy. Worked around by assembling a base image from the
+  host filesystem with `docker import`; see
+  `scripts/build-offline-base-image.sh`.
+* **AWS endpoints** — every one returns `curl: (56) CONNECT tunnel failed,
+  response 403`, while `github.com` responds, which proves it is a policy
+  denial and not a broken proxy. Not retried, as the proxy documentation
+  directs. Worked around for the scripts only, by dry-running them against
+  `tests/harness/mock_aws.py`.
+* **`gh auth status`** — `GH_TOKEN` holds the literal string `proxy-injected`,
+  and the platform reports no GitHub account linked to the claude.ai account.
+  Not a network problem. One action fixes it: connect GitHub in claude.ai →
+  Settings → Connectors.
 * **YAML anchors in the CloudFormation template** — they parse locally but
   CloudFormation rejects aliases outright. Expanded into explicit blocks; the
   validator now refuses anchors so this cannot recur.
@@ -130,8 +144,14 @@ resources; `docs/deployment-guide.md` section 3 lists them.
 # 1. Unpack and check
 cd serverless-online-exam
 bash scripts/check-env.sh | tee evidence/week1/environment-audit.txt
-python3 -m pytest tests/unit -q              # expect 280 passed
+python3 -m pytest tests/unit -q              # expect 289 passed
 python3 infra/validate_template.py           # expect All checks passed
+
+# 1b. Docker (normal path, since you have a network)
+docker compose build
+docker compose run --rm tests                # expect 289 passed
+# If your network blocks Docker Hub:
+#   bash scripts/build-offline-base-image.sh
 
 # 2. GitHub
 gh auth login
