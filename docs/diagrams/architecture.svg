@@ -1,0 +1,182 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1120" height="1180" viewBox="0 0 1120 1180" font-family="DejaVu Sans, Arial, sans-serif">
+  <defs>
+    <marker id="a" markerWidth="9" markerHeight="7" refX="8.5" refY="3.5" orient="auto">
+      <polygon points="0 0, 9 3.5, 0 7" fill="#333"/>
+    </marker>
+    <marker id="ad" markerWidth="9" markerHeight="7" refX="8.5" refY="3.5" orient="auto">
+      <polygon points="0 0, 9 3.5, 0 7" fill="#888"/>
+    </marker>
+  </defs>
+  <style>
+    .t   { font-size:13px; fill:#111; }
+    .tb  { font-size:14px; fill:#111; font-weight:bold; }
+    .ts  { font-size:11px; fill:#555; }
+    .tm  { font-size:11px; fill:#333; font-family:"DejaVu Sans Mono", monospace; }
+    .h   { font-size:12px; fill:#666; font-weight:bold; letter-spacing:1.2px; }
+    .box { fill:#fff; stroke:#333; stroke-width:1.5; }
+    .grp { fill:#fafafa; stroke:#bbb; stroke-width:1; stroke-dasharray:4 3; }
+    .ln  { stroke:#333; stroke-width:1.5; fill:none; marker-end:url(#a); }
+    .lnd { stroke:#888; stroke-width:1.2; fill:none; stroke-dasharray:5 4; marker-end:url(#ad); }
+    .lbl { font-size:10.5px; fill:#444; }
+  </style>
+
+  <rect x="0" y="0" width="1120" height="1180" fill="#ffffff"/>
+  <text x="24" y="30" class="tb" font-size="18">Serverless Online Multiple-Choice Exam Platform — Kiến trúc hệ thống</text>
+  <text x="24" y="50" class="ts">Lê Thị Thanh Thúy · MSSV 24110059 · Nhóm Capstone · Tuần 1/4 · Region us-east-1</text>
+  <line x1="24" y1="62" x2="1096" y2="62" stroke="#ccc" stroke-width="1"/>
+
+  <!-- CLIENT -->
+  <rect x="430" y="82" width="260" height="46" rx="4" class="box"/>
+  <text x="560" y="103" class="tb" text-anchor="middle">Client</text>
+  <text x="560" y="119" class="ts" text-anchor="middle">Trình duyệt / Locust (kiểm thử tải)</text>
+  <line x1="560" y1="128" x2="560" y2="158" class="ln"/>
+  <text x="572" y="147" class="lbl">HTTPS</text>
+
+  <!-- API GATEWAY -->
+  <rect x="190" y="160" width="740" height="60" rx="4" class="box"/>
+  <text x="560" y="182" class="tb" text-anchor="middle">Amazon API Gateway — REST API (Regional)</text>
+  <text x="560" y="201" class="ts" text-anchor="middle">Stage throttling: 100 request/giây, burst 200 · 12 endpoint · trả 429 khi vượt ngưỡng</text>
+  <text x="560" y="214" class="ts" text-anchor="middle">Chọn REST thay vì HTTP API vì đề bài yêu cầu cơ chế throttling</text>
+
+  <!-- LAMBDA GROUP -->
+  <rect x="24" y="246" width="1072" height="150" rx="6" class="grp"/>
+  <text x="40" y="266" class="h">AWS LAMBDA · Python 3.12 · LabRole · KHÔNG VPC · KHÔNG LAYER · GÓI 21 KB</text>
+
+  <rect x="44" y="280" width="186" height="96" rx="4" class="box"/>
+  <text x="137" y="301" class="tb" text-anchor="middle">auth</text>
+  <text x="137" y="319" class="ts" text-anchor="middle">512 MB · 15 s</text>
+  <text x="137" y="334" class="tm" text-anchor="middle">reserved = 5</text>
+  <text x="137" y="352" class="ts" text-anchor="middle">JWT HS256 tự cài</text>
+  <text x="137" y="366" class="ts" text-anchor="middle">PBKDF2 210.000 vòng</text>
+
+  <rect x="248" y="280" width="186" height="96" rx="4" class="box"/>
+  <text x="341" y="301" class="tb" text-anchor="middle">exams</text>
+  <text x="341" y="319" class="ts" text-anchor="middle">256 MB · 15 s</text>
+  <text x="341" y="334" class="tm" text-anchor="middle">reserved = 5</text>
+  <text x="341" y="352" class="ts" text-anchor="middle">Quản lý đề thi</text>
+  <text x="341" y="366" class="ts" text-anchor="middle">Ngân hàng câu hỏi</text>
+
+  <rect x="452" y="280" width="216" height="96" rx="4" fill="#fff" stroke="#111" stroke-width="2.5"/>
+  <text x="560" y="301" class="tb" text-anchor="middle">submissions</text>
+  <text x="560" y="319" class="ts" text-anchor="middle">256 MB · 15 s</text>
+  <text x="560" y="334" class="tm" text-anchor="middle" font-weight="bold">reserved = 10</text>
+  <text x="560" y="352" class="ts" text-anchor="middle">Bắt đầu thi / Nộp bài</text>
+  <text x="560" y="366" class="ts" text-anchor="middle">Đường bị đo tải</text>
+
+  <rect x="686" y="280" width="186" height="96" rx="4" class="box"/>
+  <text x="779" y="301" class="tb" text-anchor="middle">reports</text>
+  <text x="779" y="319" class="ts" text-anchor="middle">512 MB · 60 s</text>
+  <text x="779" y="334" class="tm" text-anchor="middle">reserved = 2</text>
+  <text x="779" y="352" class="ts" text-anchor="middle">Xuất CSV kết quả</text>
+  <text x="779" y="366" class="ts" text-anchor="middle">Presigned URL 15 phút</text>
+
+  <rect x="890" y="280" width="186" height="96" rx="4" class="box"/>
+  <text x="983" y="301" class="tb" text-anchor="middle">grading</text>
+  <text x="983" y="319" class="ts" text-anchor="middle">256 MB · 30 s</text>
+  <text x="983" y="334" class="tm" text-anchor="middle">reserved = 5</text>
+  <text x="983" y="352" class="ts" text-anchor="middle">Worker chấm điểm</text>
+  <text x="983" y="366" class="ts" text-anchor="middle">Kích hoạt bởi SQS</text>
+
+  <line x1="300" y1="220" x2="150" y2="278" class="ln"/>
+  <line x1="420" y1="220" x2="350" y2="278" class="ln"/>
+  <line x1="600" y1="220" x2="570" y2="278" class="ln"/>
+  <line x1="760" y1="220" x2="790" y2="278" class="ln"/>
+
+  <!-- DATA GROUP -->
+  <rect x="24" y="424" width="672" height="196" rx="6" class="grp"/>
+  <text x="40" y="444" class="h">LƯU TRỮ · DYNAMODB ON-DEMAND · MÃ HOÁ SSE</text>
+
+  <rect x="44" y="458" width="150" height="66" rx="4" class="box"/>
+  <text x="119" y="479" class="tb" text-anchor="middle">users</text>
+  <text x="119" y="496" class="ts" text-anchor="middle">PK: userId</text>
+  <text x="119" y="511" class="ts" text-anchor="middle">Khoá email duy nhất</text>
+
+  <rect x="208" y="458" width="150" height="66" rx="4" class="box"/>
+  <text x="283" y="479" class="tb" text-anchor="middle">exams</text>
+  <text x="283" y="496" class="ts" text-anchor="middle">PK: examId</text>
+  <text x="283" y="511" class="ts" text-anchor="middle">GSI: status-index</text>
+
+  <rect x="372" y="458" width="150" height="66" rx="4" class="box"/>
+  <text x="447" y="479" class="tb" text-anchor="middle">questions</text>
+  <text x="447" y="496" class="ts" text-anchor="middle">PK: examId · SK: questionId</text>
+  <text x="447" y="511" class="ts" text-anchor="middle">Chứa đáp án đúng</text>
+
+  <rect x="536" y="458" width="142" height="66" rx="4" class="box"/>
+  <text x="607" y="479" class="tb" text-anchor="middle">submissions</text>
+  <text x="607" y="496" class="ts" text-anchor="middle">PK: submissionId</text>
+  <text x="607" y="511" class="ts" text-anchor="middle">2 GSI · TTL 90 ngày</text>
+
+  <rect x="44" y="540" width="634" height="62" rx="4" fill="#f4f4f4" stroke="#999" stroke-width="1"/>
+  <text x="56" y="559" class="t" font-weight="bold">Chống gian lận và bảo vệ đáp án</text>
+  <text x="56" y="576" class="ts">Thứ tự câu hỏi và đáp án sinh từ HMAC-SHA256(secret, submissionId), xáo Fisher-Yates không thiên lệch.</text>
+  <text x="56" y="592" class="ts">Hàm phục vụ sinh viên truy vấn bằng ProjectionExpression loại bỏ answerIndex: đáp án không bao giờ được nạp vào bộ nhớ.</text>
+
+  <line x1="137" y1="376" x2="119" y2="456" class="ln"/>
+  <line x1="341" y1="376" x2="300" y2="456" class="ln"/>
+  <line x1="545" y1="376" x2="460" y2="456" class="ln"/>
+  <line x1="575" y1="376" x2="600" y2="456" class="ln"/>
+
+  <!-- S3 + SSM -->
+  <rect x="716" y="424" width="380" height="94" rx="6" class="grp"/>
+  <text x="732" y="444" class="h">LƯU TRỮ ĐỐI TƯỢNG VÀ BÍ MẬT</text>
+  <rect x="736" y="456" width="166" height="50" rx="4" class="box"/>
+  <text x="819" y="475" class="tb" text-anchor="middle">Amazon S3</text>
+  <text x="819" y="492" class="ts" text-anchor="middle">Riêng tư · AES256 · chỉ TLS</text>
+  <rect x="916" y="456" width="162" height="50" rx="4" class="box"/>
+  <text x="997" y="475" class="tb" text-anchor="middle">SSM Parameter</text>
+  <text x="997" y="492" class="ts" text-anchor="middle">SecureString: khoá JWT</text>
+  <path d="M 779 376 L 779 412 L 800 412 L 800 454" class="ln"/>
+  <text x="806" y="410" class="lbl">Báo cáo CSV</text>
+  <path d="M 940 376 L 940 416 L 980 416 L 980 454" class="lnd"/>
+  <text x="944" y="410" class="lbl">Đọc khoá khi khởi động</text>
+
+  <!-- ASYNC GRADING -->
+  <rect x="716" y="540" width="380" height="166" rx="6" class="grp"/>
+  <text x="732" y="560" class="h">CHẤM ĐIỂM BẤT ĐỒNG BỘ</text>
+  <rect x="736" y="574" width="342" height="52" rx="4" class="box"/>
+  <text x="907" y="594" class="tb" text-anchor="middle">Amazon SQS — hàng đợi chấm điểm</text>
+  <text x="907" y="612" class="ts" text-anchor="middle">visibility 180 s · batch 10 · ReportBatchItemFailures</text>
+  <rect x="736" y="642" width="342" height="48" rx="4" class="box"/>
+  <text x="907" y="661" class="tb" text-anchor="middle">Dead Letter Queue</text>
+  <text x="907" y="679" class="ts" text-anchor="middle">maxReceiveCount = 3 · giữ 14 ngày · có cảnh báo</text>
+  <path d="M 668 340 L 706 340 L 706 588 L 732 588" class="ln"/>
+  <text x="712" y="430" class="lbl" transform="rotate(90 712 430)">SendMessage</text>
+  <line x1="1000" y1="626" x2="1000" y2="640" class="lnd"/>
+  <text x="1008" y="638" class="lbl">sau 3 lần lỗi</text>
+  <path d="M 1080 578 L 1104 578 L 1104 332 L 1078 332" class="lnd" stroke-dasharray="6 4"/>
+
+  <!-- MONITORING -->
+  <rect x="24" y="730" width="1072" height="132" rx="6" class="grp"/>
+  <text x="40" y="750" class="h">GIÁM SÁT VÀ CẢNH BÁO</text>
+  <rect x="44" y="764" width="500" height="80" rx="4" class="box"/>
+  <text x="294" y="786" class="tb" text-anchor="middle">Amazon CloudWatch</text>
+  <text x="294" y="805" class="ts" text-anchor="middle">12 cảnh báo · 1 dashboard · log giữ 7 ngày</text>
+  <text x="294" y="822" class="ts" text-anchor="middle">Theo dõi: Lambda Throttles, Errors, Duration p95,</text>
+  <text x="294" y="836" class="ts" text-anchor="middle">API 4XX/5XX, tồn đọng hàng đợi, DLQ</text>
+  <rect x="596" y="764" width="480" height="80" rx="4" class="box"/>
+  <text x="836" y="786" class="tb" text-anchor="middle">Amazon SNS — chủ đề cảnh báo</text>
+  <text x="836" y="805" class="ts" text-anchor="middle">Gửi email khi cảnh báo kích hoạt</text>
+  <text x="836" y="822" class="ts" text-anchor="middle">Phải xác nhận đăng ký thủ công</text>
+  <text x="836" y="836" class="ts" text-anchor="middle">trước khi nhận được thư</text>
+  <line x1="544" y1="804" x2="594" y2="804" class="ln"/>
+  <line x1="560" y1="706" x2="294" y2="762" class="lnd"/>
+  <text x="380" y="730" class="lbl">log + số liệu</text>
+
+  <!-- FLOW -->
+  <rect x="24" y="886" width="1072" height="126" rx="6" fill="#f4f4f4" stroke="#999"/>
+  <text x="40" y="906" class="h">LUỒNG MỘT LƯỢT THI</text>
+  <text x="44" y="928" class="t">1. POST /auth/login — trả JWT có hiệu lực 1 giờ.</text>
+  <text x="44" y="948" class="t">2. POST /exams/{examId}/start — server dựng đề theo thứ tự riêng của lượt thi; gọi lại trả đúng đề cũ nên tải lại trang không mất bài.</text>
+  <text x="44" y="968" class="t">3. POST /exams/{examId}/submit — chuyển trạng thái bằng ghi có điều kiện (bấm 2 lần chỉ tính 1 lần), đẩy 1 message vào SQS, trả 202 ngay.</text>
+  <text x="44" y="988" class="t">4. Worker chấm điểm — ghi kết quả với điều kiện attribute_not_exists(gradedAt) nên nhận trùng message vẫn chỉ chấm một lần.</text>
+  <text x="44" y="1006" class="t">5. GET /results/{submissionId} — trả trạng thái "đang chấm" cho tới khi xong; chỉ khi đó mới lộ đáp án đúng.</text>
+
+  <!-- CONSTRAINTS -->
+  <rect x="24" y="1032" width="1072" height="126" rx="6" fill="#fff" stroke="#333" stroke-width="1.5"/>
+  <text x="40" y="1052" class="h">RÀNG BUỘC ĐỀ BÀI VÀ AWS LEARNER LAB ĐÃ TUÂN THỦ</text>
+  <text x="44" y="1074" class="t">· Không tạo IAM Role/User — toàn bộ 5 function dùng LabRole có sẵn. Bộ kiểm tra template tự động từ chối nếu có IAM resource.</text>
+  <text x="44" y="1094" class="t">· Giới hạn 10 Lambda đồng thời — ReservedConcurrentExecutions trên cả 5 function, chặn cứng bằng MaxValue: 10.</text>
+  <text x="44" y="1114" class="t">· Không dùng VPC — tránh phí NAT Gateway khoảng 32 USD/tháng; các hàm chỉ gọi API công khai của AWS.</text>
+  <text x="44" y="1134" class="t">· Chỉ dùng region us-east-1 / us-west-2 · Mọi tài nguyên gắn tag Project và Owner · Tự cài JWT, không dùng Amazon Cognito.</text>
+  <text x="44" y="1152" class="ts">Lưu ý: sơ đồ mô tả thiết kế đã hoàn thành ở Tuần 1. Việc triển khai thực tế lên AWS Learner Lab thực hiện ở Tuần 2.</text>
+</svg>
