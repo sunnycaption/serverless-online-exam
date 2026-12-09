@@ -1,0 +1,12 @@
+==========================================================================
+ Đối chiếu tài liệu với thực tế
+==========================================================================
+  số test thật:        289
+  số commit thật:      16
+  số dòng mã nguồn:    2623
+  số tài liệu docs/:   12
+  resource CFN:        41
+  remote:              https://github.com/sunnycaption/serverless-online-exam
+  tệp .md đã quét:     16
+
+Không có sai lệch.

@@ -4,6 +4,7 @@
 **Nhóm:** Capstone (1 thành viên) — **Vai trò:** Team Leader
 **Đề tài:** Serverless Online Multiple-Choice Exam Platform
 **Tuần:** 1/4 — *Đây là báo cáo tiến độ, chưa phải báo cáo cuối cùng.*
+**Kho mã nguồn:** https://github.com/sunnycaption/serverless-online-exam
 
 ---
 
@@ -47,8 +48,8 @@ Tuần 1 tập trung vào **nghiên cứu dịch vụ, thiết kế kiến trúc
 - Kiểm định **chi-square trên 6.000 lần xáo trộn** để xác nhận thuật toán xáo đáp án không thiên lệch.
 - Dựng môi trường Docker và **chạy thật**: cả 3 service của docker compose đều hoạt động, bộ **289 test chạy đạt bên trong container**, 5 gói Lambda được build trong container.
 - Chạy thử `infra/deploy.sh` và `infra/verify.sh` từ đầu đến cuối bằng một AWS CLI giả lập, ghi lại và kiểm tra **toàn bộ 23 lệnh AWS** mà script gửi đi: thứ tự thực thi, đầy đủ 13 tham số truyền vào template, và đường dẫn dự phòng khi Learner Lab từ chối quyền iam:GetRole.
-- Hoàn thành **11 tài liệu kỹ thuật** trong thư mục docs/, quản lý mã nguồn bằng Git với **15 commit**.
-- **Vẽ xong sơ đồ kiến trúc hệ thống** (xem Phụ lục A).
+- Hoàn thành **12 tài liệu kỹ thuật** trong thư mục docs/, quản lý mã nguồn bằng Git và đã đẩy lên GitHub (xem lịch sử commit tại kho).
+- **Vẽ xong sơ đồ kiến trúc hệ thống**, xuất ra ba định dạng SVG, PNG và PDF (xem Phụ lục A).
 
 ---
 
@@ -68,10 +69,9 @@ Chín lỗi còn lại gồm lỗi biểu thức kiểm tra email, lỗi đọc 
 ## 3. NHỮNG VIỆC CHƯA LÀM ĐƯỢC TRONG TUẦN 1
 
 1. **Chưa triển khai lên AWS Academy Learner Lab.** Đây là việc đầu tiên của Tuần 2.
-2. **Chưa đẩy mã nguồn lên GitHub.** Hiện có 15 commit ở kho lưu trữ cục bộ.
-3. **Chưa có ảnh chụp màn hình evidence từ AWS Console**, vì phụ thuộc vào việc triển khai. Không tạo ảnh giả.
-4. **Chưa đo tải thực tế** ở mức 200, 500, 1.000 người dùng. Hiện mới có số liệu dự đoán bằng mô hình toán học, chưa phải số đo thật.
-5. **Chưa có chi phí thực tế**, mới có ước tính theo đơn giá công bố.
+2. **Chưa có ảnh chụp màn hình evidence từ AWS Console**, vì phụ thuộc vào việc triển khai. Không tạo ảnh giả.
+3. **Chưa đo tải thực tế** ở mức 200, 500, 1.000 người dùng. Hiện mới có số liệu dự đoán bằng mô hình toán học, chưa phải số đo thật.
+4. **Chưa có chi phí thực tế**, mới có ước tính theo đơn giá công bố.
 
 Trong toàn bộ repo, các mục chưa đo được đều **để trống**, không điền số liệu phỏng đoán vào vị trí của số liệu thật.
 
@@ -109,7 +109,7 @@ Tổng cộng **8 giờ**, phân bổ như sau:
 
 ## 7. KẾ HOẠCH TUẦN 2
 
-1. Cài đặt môi trường trên máy cá nhân, liên kết GitHub và đẩy mã nguồn lên.
+1. Cài đặt môi trường trên máy cá nhân.
 2. Chạy `infra/deploy.sh` triển khai lên Learner Lab, sau đó chạy `infra/verify.sh` để kiểm tra.
 3. Xác nhận đăng ký nhận cảnh báo qua SNS, tạo đề thi mẫu, chạy bộ test tích hợp.
 4. Chụp đầy đủ evidence có hiển thị Account ID, Region và thời gian.
@@ -120,10 +120,13 @@ Tổng cộng **8 giờ**, phân bổ như sau:
 ## 8. CÁCH KIỂM CHỨNG LẠI (không cần tài khoản AWS)
 
 ```
-python3 -m pytest tests/ -q          # 289 passed
-python3 infra/validate_template.py   # All checks passed
-bash infra/package.sh                # build 5 gói Lambda
-docker compose run --rm tests        # 289 passed trong container
+git clone https://github.com/sunnycaption/serverless-online-exam
+cd serverless-online-exam
+python3 -m pytest tests/ -q                  # 289 passed
+python3 infra/validate_template.py           # All checks passed
+python3 scripts/check-docs-consistency.py    # đối chiếu tài liệu với thực tế
+bash infra/package.sh                        # build 5 gói Lambda
+docker compose run --rm tests                # 289 passed trong container
 ```
 
 \newpage
@@ -144,7 +147,7 @@ docker compose run --rm tests        # 289 passed trong container
 ........................................................................ [ 74%]
 ........................................................................ [ 99%]
 .                                                                        [100%]
-289 passed in 3.83s
+289 passed in 5.95s
 ```
 
 ### B.2. Kiểm tra CloudFormation template

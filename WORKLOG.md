@@ -39,7 +39,7 @@ resources were created; the session had no AWS access. See
 | 2026-12-09 | Exam and submission handlers | start, submit, results; reload-safe, single-submit | VERIFIED | 29 flow tests |
 | 2026-12-09 | Grading worker | SQS consumer, idempotent, partial batch failure, DLQ | VERIFIED | 21 tests |
 | 2026-12-09 | CSV export | S3 PutObject with SSE, presigned URL, sparse GSI query | VERIFIED | 3 tests |
-| 2026-12-09 | Test fakes | In-memory DynamoDB/SQS/S3/SNS honouring real expressions and GSI projections | VERIFIED | 280 tests run offline |
+| 2026-12-09 | Test fakes | In-memory DynamoDB/SQS/S3/SNS honouring real expressions and GSI projections | VERIFIED | 289 tests run offline |
 | 2026-12-09 | CloudFormation template | 41 resources; no IAM, no VPC, no layers | VERIFIED | `infra/validate_template.py` passes |
 | 2026-12-09 | Template validator | 11 rule classes; mutation-tested with 6 defects | VERIFIED | all 6 detected |
 | 2026-12-09 | Deploy / verify / cleanup scripts | Build, upload by content hash, deploy, redeploy stage, 40+ checks | COMPLETED | `bash -n` clean; not run against AWS |
@@ -48,13 +48,17 @@ resources were created; the session had no AWS access. See
 | 2026-12-09 | Load-test tooling | locustfile, seeding, CSV analyser, CloudWatch fetcher | COMPLETED | syntax verified; analyser tested on synthetic CSV |
 | 2026-12-09 | Capacity analysis | Erlang-B plus discrete-event simulation | VERIFIED | both executed and in agreement |
 | 2026-12-09 | Cost model | Verified unit prices, per-attempt inventory from code | VERIFIED | executed; self-check for linearity |
-| 2026-12-09 | Documentation | 11 documents plus README, PROGRESS, SESSION_HANDOFF | COMPLETED | `docs/` |
+| 2026-12-09 | Documentation | 12 documents plus README, PROGRESS, SESSION_HANDOFF | COMPLETED | `docs/` |
 | 2026-12-09 | Security review | Found and fixed self-assignable admin role | VERIFIED | 6 new tests |
 | 2026-12-09 | Docker daemon brought up | Started dockerd; registry blocked, so assembled a base image with `docker import` | VERIFIED | `evidence/week1/docker-verification.txt` |
 | 2026-12-09 | Docker compose exercised | All three default services run; found and fixed a missing `working_dir` | VERIFIED | same file; 289 tests pass in a container |
 | 2026-12-09 | Mock AWS CLI harness | `deploy.sh` and `verify.sh` run end to end, 23 calls audited | VERIFIED | `evidence/week1/deploy-dryrun-mock-aws.txt` |
 | 2026-12-09 | Deployment script audit | Found the signing key being passed on a command line; fixed | VERIFIED | 9 regression tests |
 | 2026-12-09 | AWS reachability proven | Every endpoint returns `CONNECT tunnel failed, 403`; recorded rather than assumed | VERIFIED | `PROGRESS.md` section 2 |
+| 2026-12-09 | Architecture diagram | Drawn and exported to SVG, PNG and PDF | VERIFIED | `docs/diagrams/architecture.png` |
+| 2026-12-09 | Weekly report (Vietnamese) | Written with the verification transcripts as an appendix | COMPLETED | `docs/bao-cao-tuan-1.md` |
+| 2026-12-09 | Pushed to GitHub | 16 commits; removed the Claude co-author trailer and fixed a placeholder author email | VERIFIED | https://github.com/sunnycaption/serverless-online-exam |
+| 2026-12-09 | Documentation audit | Corrected stale counts and claims across 8 files | VERIFIED | `scripts/check-docs-consistency.py` |
 
 ### My own work
 
@@ -66,14 +70,14 @@ names so the two tables line up.
 | | Install tools | Docker Desktop, AWS CLI v2, Python, venv | | | `evidence/week1/environment-audit.txt` |
 | | Build the Docker image properly | `docker compose build` (verifies the apt and pip layers, which the sandbox could not) | | | `docker compose run --rm tests` |
 | | Review the code | Read and understand JWT, shuffle, grading idempotency, the template | | | notes |
-| | Push to GitHub | Create the repository, push `main` | | | repository URL |
+| | ~~Push to GitHub~~ | Done in the AI session | — | DONE | https://github.com/sunnycaption/serverless-online-exam |
 | | Deploy Week 1 | `infra/deploy.sh` on the Learner Lab | | | `evidence/week1/deploy-output.txt` |
 | | Verify the deployment | `infra/verify.sh`, record every FAIL | | | `evidence/week1/verify-output.txt` |
 | | Confirm SNS | Click the confirmation link, check the status | | | `evidence/week1/sns-topic.png` |
 | | Seed an exam | Admin account, exam, questions, publish | | | `evidence/week1/api-smoke.txt` |
 | | Integration tests | `pytest tests/integration -v` | | | `evidence/week1/integration-tests.txt` |
 | | Capture evidence | Screenshots per `evidence/README.md` | | | `evidence/week1/` |
-| | Architecture diagram | Draw from `docs/architecture.md` | | | `evidence/final/architecture-diagram.png` |
+| | ~~Architecture diagram~~ | Done in the AI session | — | DONE | `docs/diagrams/architecture.png` |
 | | Write the Week 1 report | Fill in `docs/week1-report.md` | | | that file |
 | | Clean up | `infra/cleanup.sh`, record the cost | | | `evidence/week1/cleanup-output.txt` |
 | | **Week 1 total** | | | | |

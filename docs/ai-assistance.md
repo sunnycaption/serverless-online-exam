@@ -22,7 +22,7 @@ repository was drafted with AI assistance:
 | Area | Files | Extent |
 |---|---|---|
 | Lambda source | `src/**` (~2,500 lines) | AI-written |
-| Test suite | `tests/**` (280 tests) | AI-written |
+| Test suite | `tests/**` (289 tests) | AI-written |
 | CloudFormation | `infra/template-week1.yaml` (41 resources) | AI-written |
 | Scripts | `infra/*.sh`, `scripts/*`, `load-tests/*` | AI-written |
 | Documentation | `docs/**`, `README.md` | AI-written |
@@ -74,12 +74,12 @@ What could **not** be verified without AWS: that the template deploys, that the
 API responds, that throttling behaves as predicted, that alarms fire and SNS
 email arrives. Those are Week 1 and Week 2 work on the student's side.
 
-Of the three original blockers, **Docker was resolved** (the daemon was started
-and a base image assembled without a registry), **AWS was proven impossible**
-rather than assumed (every endpoint returns `CONNECT tunnel failed, 403` from
-the egress proxy, and package installs are refused by the same policy), and
-**GitHub needs one action from the student** (connect GitHub in claude.ai
-Settings → Connectors; the network is fine, the authorisation is not).
+Of the three original blockers, **two were resolved**: Docker (the daemon was
+started and a base image assembled without a registry) and GitHub (the code is
+pushed to https://github.com/sunnycaption/serverless-online-exam).
+**AWS was proven impossible** rather than assumed: every endpoint returns
+`CONNECT tunnel failed, 403` from the egress proxy, and package installs are
+refused by the same policy, so credentials would not have helped.
 
 ## 5. Bugs the AI found in its own work
 

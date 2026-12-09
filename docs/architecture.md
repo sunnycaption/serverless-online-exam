@@ -21,6 +21,10 @@ concurrent executions, and measure what happens when that cap binds.
 
 ## 2. Diagram
 
+The rendered diagram is in `docs/diagrams/`: `architecture.svg` (source of
+truth), `architecture.png` (for reports and slides) and `architecture.pdf`.
+The Mermaid source below is kept so the diagram can be regenerated or edited.
+
 ```mermaid
 flowchart TB
     subgraph client["Client"]

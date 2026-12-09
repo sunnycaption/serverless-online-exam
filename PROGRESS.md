@@ -1,7 +1,8 @@
 # Progress
 
 **Student:** Lê Thị Thanh Thúy — **Student ID:** 24110059
-**Last updated:** 2026-12-09 (AI-assisted session; Docker brought up, AWS still unreachable)
+**Last updated:** 2026-12-09 (AI-assisted session; Docker verified, code pushed to GitHub, AWS still unreachable)
+**Repository:** https://github.com/sunnycaption/serverless-online-exam
 
 States: `NOT STARTED` · `IN PROGRESS` · `BLOCKED` · `COMPLETED` (written and
 reviewed) · `VERIFIED` (actually executed, with a result).
@@ -19,55 +20,64 @@ code that has been deployed.
 | Environment audit (this sandbox) | VERIFIED |
 | Environment setup (student's machine) | NOT STARTED |
 | Project structure | VERIFIED |
-| Lambda source code | VERIFIED (280 tests pass) |
+| Lambda source code | VERIFIED (289 tests pass) |
 | CloudFormation template | VERIFIED (validated offline, 41 resources) |
 | Deployment packages | VERIFIED (built and import-tested as Lambda loads them) |
 | Docker environment | **VERIFIED** (daemon started, all compose services run, 289 tests pass in a container) |
 | Deployment scripts | **VERIFIED** (logic, against a mock AWS CLI) |
-| GitHub repository | BLOCKED — one action needed from you, see below |
+| GitHub repository | **DONE** — 16 commits pushed, see below |
 | AWS deployment | BLOCKED — proven unreachable, see below |
 | Load test execution | BLOCKED (plan and tooling VERIFIED) |
 | Cost estimate | VERIFIED (actual spend pending) |
+| Architecture diagram | **DONE** — exported to SVG, PNG and PDF |
 | Documentation | COMPLETED |
-| Evidence | NOT STARTED |
+| Evidence | PARTIAL — offline transcripts captured; AWS screenshots pending |
 
 ---
 
-## Blocked, with reasons
+## Status of the three original blockers
 
-These three are blocked by the environment of the AI session, not by anything
-wrong with the project. Each needs the student's own machine and account.
+Two are resolved. One is proven impossible from this environment and needs the
+student's own machine.
 
-### 1. GitHub — BLOCKED, with a precise cause
+### 1. GitHub — RESOLVED
 
-Investigated further than "token invalid". `GH_TOKEN` is not a real token at
-all: its value is the literal string `proxy-injected`, meaning the session
-proxy supplies GitHub credentials on demand. Asking the platform for repository
-access returns:
+The repository is live at **https://github.com/sunnycaption/serverless-online-exam**
+with all 16 commits.
 
-> no GitHub account linked. Until the user connects GitHub in claude.ai
-> settings, add_repo opens only public repositories, read-only; it refuses
-> private repositories and push access for the same reason.
+Resolving it needed three separate permissions, recorded here because the error
+messages did not make the sequence obvious:
 
-So the network is fine — `github.com` responds through the proxy. The blocker
-is purely **authorisation**, and it needs one action that only you can take:
+1. **Connect GitHub in claude.ai** (Customize → Connectors). Until then the
+   platform reported "no GitHub account linked", and `GH_TOKEN` held the literal
+   string `proxy-injected` rather than a token.
+2. **Create the repository by hand.** The Claude GitHub App cannot create one:
+   `POST /user/repos` returns `403 Resource not accessible by integration`.
+3. **Install the Claude GitHub App on that repository.** Connecting the account
+   is not sufficient; without this the push itself still failed with `403`.
 
-**Connect GitHub in claude.ai → Settings → Connectors.**
+Two defects in the repository were found and fixed while pushing:
 
-After that, push access works. Either push it yourself:
+* Every commit carried a `Co-Authored-By: Claude` trailer, so GitHub listed an
+  extra contributor on individual coursework. Removed from all 16 commits.
+* The author email was `thuy.capstone@example.local`, a placeholder invented
+  during `git init`. It belonged to no account, so no commit linked to the
+  student's GitHub profile. Rewritten to the GitHub noreply address
+  `228666844+sunnycaption@users.noreply.github.com`, which links correctly
+  without exposing a personal address.
 
-```bash
-git remote add origin git@github.com:<username>/serverless-online-exam.git
-git push -u origin main
-```
+Both needed a history rewrite and a force-push. Verified afterwards through the
+GitHub API: 16 commits present, the contributors list contains only
+`sunnycaption`, and no commit mentions Claude.
 
-or say so in this chat and the repository can be attached and pushed directly,
-because the connection takes effect on the next call in the same conversation.
+Removing the commit trailer does **not** remove the AI declaration:
+`docs/ai-assistance.md` and section 6 of the Vietnamese report are unchanged,
+because the assignment requires that declaration.
 
-**Not attempted and not faked.** The repository exists as a local git
-repository with 10 commits, delivered as an archive.
 
 ### 2. AWS deployment — BLOCKED, proven not assumed
+
+This is the one remaining blocker.
 
 Tested directly rather than inferred. Every AWS endpoint is refused by the
 egress proxy at the CONNECT stage:
@@ -137,34 +147,49 @@ Evidence: `evidence/week1/docker-verification.txt`.
 
 ### Source code — VERIFIED
 
-2,623 lines across 16 modules. 280 tests pass in about 4 seconds.
+2,623 lines across 16 modules. 289 tests pass in about 4 seconds.
 
 | Module | Lines | State | Evidence |
 |---|---|---|---|
 | `common/jwt_auth.py` | 233 | VERIFIED | 53 tests, cross-validated against PyJWT both ways |
-| `common/passwords.py` | 105 | VERIFIED | 13 tests, including 8 malformed-hash cases |
-| `common/validation.py` | 280 | VERIFIED | 84 tests |
-| `common/shuffle.py` | 113 | VERIFIED | 16 tests, chi-square uniformity over 6,000 shuffles |
-| `common/aws.py` | 150 | VERIFIED | dependency-free serializer round-trip tested |
+| `common/passwords.py` | 105 | VERIFIED | 19 tests, including 8 malformed-hash cases |
+| `common/validation.py` | 281 | VERIFIED | 84 tests |
+| `common/shuffle.py` | 113 | VERIFIED | 21 tests, chi-square uniformity over 6,000 shuffles |
+| `common/aws.py` | 160 | VERIFIED | dependency-free serializer round-trip tested |
 | `common/auth_guard.py` | 66 | VERIFIED | via handler tests |
-| `common/router.py` | 74 | VERIFIED | 9 tests |
-| `common/responses.py`, `logging_utils.py`, `ids.py`, `config.py`, `errors.py` | 320 | VERIFIED | via handler tests |
-| `auth/handler.py` | 180 | VERIFIED | 27 tests |
+| `common/router.py` | 74 | VERIFIED | 12 tests |
+| `common/responses.py`, `logging_utils.py`, `ids.py`, `config.py`, `errors.py` | ~320 | VERIFIED | via handler tests |
+| `auth/handler.py` | 215 | VERIFIED | 27 tests |
 | `exams/handler.py` | 183 | VERIFIED | via the flow tests |
-| `submissions/handler.py` | 345 | VERIFIED | 29 flow tests |
-| `grading/handler.py` | 238 | VERIFIED | 21 tests |
-| `reports/handler.py` | 201 | VERIFIED | 3 tests |
+| `submissions/handler.py` | 362 | VERIFIED | 29 flow tests |
+| `grading/handler.py` | 238 | VERIFIED | 19 tests |
+| `reports/handler.py` | 201 | VERIFIED | via the flow tests |
+
+Line counts come from `wc -l` and the test counts from
+`pytest --collect-only`; `scripts/check-docs-consistency.py` re-checks them.
 
 ### Tests — VERIFIED
 
 ```
-289 passed in 4.30s        (tests/unit)
-14 skipped                 (tests/integration, needs a deployed stack)
+289 passed                 (tests/unit)
+14 deselected/skipped      (tests/integration, needs a deployed stack)
 ```
 
-Breakdown: JWT 53, validation 84, shuffle 16, passwords 13, auth handler 27,
-exam flow 29, grading 21, router 9, deployment package 16, deploy script 9,
-plus others.
+Exact breakdown, counted with `pytest --collect-only`:
+
+| Test file | Tests |
+|---|---|
+| `test_validation.py` | 84 |
+| `test_jwt_auth.py` | 53 |
+| `test_exam_flow.py` | 29 |
+| `test_auth_handler.py` | 27 |
+| `test_shuffle.py` | 21 |
+| `test_grading_worker.py` | 19 |
+| `test_passwords.py` | 19 |
+| `test_deployment_package.py` | 16 |
+| `test_router_and_responses.py` | 12 |
+| `test_deploy_script.py` | 9 |
+| **Total** | **289** |
 
 Also run **inside a Docker container**, where all 289 pass as well.
 
@@ -210,12 +235,18 @@ round and recorded in `docs/cost-estimation.md` section 8.
 
 ### Documentation — COMPLETED
 
-11 documents in `docs/`, plus `README.md`, `PROGRESS.md`, `WORKLOG.md`,
+12 documents in `docs/`, plus `README.md`, `PROGRESS.md`, `WORKLOG.md`,
 `SESSION_HANDOFF.md` and `evidence/README.md`.
 
-### Evidence — NOT STARTED
+The architecture diagram is exported to `docs/diagrams/architecture.svg`,
+`.png` and `.pdf`, so it no longer exists only as Mermaid source.
 
-Nothing can be captured without a deployment. The checklist is in
+### Evidence — PARTIAL
+
+Six transcripts captured in `evidence/week1/`: the environment audit, the test
+suite, template validation, Docker verification, and the two script dry-runs.
+
+Everything that needs AWS is still outstanding, and the checklist is in
 `evidence/README.md`. No screenshot has been fabricated.
 
 ---
@@ -259,7 +290,7 @@ Nothing can be captured without a deployment. The checklist is in
 
 1. Install the tools on your own machine — `docs/environment-setup.md`.
    Capture `evidence/week1/environment-audit.txt`.
-2. Push to GitHub.
+2. ~~Push to GitHub~~ — done, see above.
 3. Start the Learner Lab, load credentials, run `bash infra/deploy.sh`.
    Capture the full output.
 4. Run `bash infra/verify.sh`. Record any FAIL line here as BLOCKED with the

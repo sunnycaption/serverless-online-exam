@@ -18,7 +18,7 @@ Week:       1 of 4 — study the services, design the architecture, draw the
 |---|---|
 | Study the services | Done. Choices and rejected alternatives in `docs/architecture.md` section 4 |
 | Design the architecture | Done. `docs/architecture.md` |
-| Draw the diagram | Mermaid source in `docs/architecture.md`; **export as an image for submission** |
+| Draw the diagram | **Done.** Exported to `docs/diagrams/architecture.svg`, `.png` and `.pdf` |
 | Set up the foundation | Template complete and validated; **deployment pending** |
 | Apply tags | `Project` and `Owner` on every taggable resource, enforced by the validator |
 
@@ -31,12 +31,12 @@ review (which found a real vulnerability).
 | Component | Detail |
 |---|---|
 | Lambda source | 2,623 lines, 16 modules, 5 functions, zero runtime dependencies |
-| Test suite | 280 offline tests; 14 more against a live stack |
+| Test suite | 289 offline tests; 14 more against a live stack |
 | CloudFormation | 41 resources, 23 parameters, 15 outputs, plain CFN (no SAM) |
 | Scripts | package, deploy, verify, cleanup, credentials, environment audit |
 | Load-test tooling | locustfile, seeding, CSV analyser, CloudWatch fetcher, capacity model |
 | Cost model | verified unit prices, per-attempt inventory derived from the code |
-| Documentation | 11 documents |
+| Documentation | 12 documents |
 
 ## 3. Verified offline
 
@@ -106,7 +106,7 @@ constant time, **failing closed** when unconfigured, with six tests.
 | Item | State | Reason |
 |---|---|---|
 | AWS deployment | BLOCKED | Proven, not assumed: every AWS endpoint returns `CONNECT tunnel failed, 403` from the egress proxy, and installing the CLI is refused by the same policy. Credentials would not have helped |
-| GitHub push | BLOCKED | No GitHub account linked to the claude.ai account. The network is fine; one setting fixes it |
+| GitHub push | **DONE** | https://github.com/sunnycaption/serverless-online-exam — 16 commits |
 | Docker image build (Dockerfile layers) | partially BLOCKED | Daemon started and all compose services verified, but the registry is blocked, so the `apt`/`pip` layers are unverified |
 | Load-test measurement | BLOCKED | needs a deployed stack |
 | Actual cost | pending | needs real usage |
@@ -158,8 +158,8 @@ evidence work across two or three sittings rather than attempting it in one.
 
 ## 9. Attachments for submission
 
-- [ ] Architecture diagram exported as an image
-- [ ] `evidence/week1/` complete per `evidence/README.md`
-- [ ] GitHub repository URL
+- [x] Architecture diagram exported as an image — `docs/diagrams/architecture.png`
+- [ ] `evidence/week1/` complete per `evidence/README.md` (offline transcripts done, AWS screenshots pending)
+- [x] GitHub repository URL — https://github.com/sunnycaption/serverless-online-exam
 - [ ] `WORKLOG.md` with real hours
 - [ ] This report

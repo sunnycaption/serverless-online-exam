@@ -40,7 +40,7 @@ What is used instead:
 
 * **`tests/fakes.py`** — in-memory DynamoDB, SQS, S3, SNS and SSM that interpret
   the real `UpdateExpression`, `ConditionExpression`, `ProjectionExpression` and
-  GSI projections. 280 tests run offline in about 4 seconds. They model index
+  GSI projections. 289 tests run offline in about 4 seconds. They model index
   projections, so reading an attribute a real GSI does not project fails the
   test rather than passing locally and breaking in AWS.
 * **`tests/integration/test_live_api.py`** — the same flows against the real

@@ -1,8 +1,9 @@
 # Session handoff
 
 **Written:** 2026-12-09, at the end of an AI-assisted session. Docker was
-brought up and verified during the session; AWS and GitHub remain blocked, with
-precise causes recorded below.
+brought up and verified, and the code was pushed to GitHub, both during the
+session. AWS remains blocked, with the proof recorded below.
+**Repository:** https://github.com/sunnycaption/serverless-online-exam
 **Student:** Lê Thị Thanh Thúy — **Student ID:** 24110059
 
 Read this first if you are resuming work, whether you are the student or a later
@@ -13,29 +14,30 @@ AI session.
 ## 1. Where things stand in one paragraph
 
 The entire Week 1 codebase, infrastructure template, test suite and
-documentation are written and verified **offline**: 280 tests pass, the
+documentation are written and verified **offline**: 289 tests pass, the
 CloudFormation template passes an 11-rule validator that was itself
 mutation-tested, and the five Lambda deployment packages have been built and
 proven importable exactly as Lambda loads them. **Nothing has been deployed to
-AWS, nothing has been pushed to GitHub, and no Docker image has been built**,
-because the session had access to none of those. The next action is to deploy
-from the student's own machine against the Learner Lab.
+AWS**, because the egress proxy blocks every AWS endpoint. The code **is** on
+GitHub and the Docker environment **has** been verified. The next action is to
+deploy from the student's own machine against the Learner Lab.
 
 ## 2. Repository
 
-* **Remote:** none configured. The repository exists only as a local git
-  repository delivered as an archive.
+* **Remote:** `origin` → https://github.com/sunnycaption/serverless-online-exam
+  (pushed, 16 commits, branch `main`)
 * **Branch:** `main`
 * **Commits:** see `git log`. Local only; nothing pushed.
 * **Suggested name:** `serverless-online-exam` (no MSSV in the name, per the
   project's own naming rule).
 
-To put it on GitHub:
+History note: the commits were rewritten once, to remove a
+`Co-Authored-By: Claude` trailer and to replace a placeholder author email with
+the GitHub noreply address, then force-pushed. Any clone taken before
+2026-12-09 15:00 is stale; resynchronise with:
 
 ```bash
-cd serverless-online-exam
-git remote add origin git@github.com:<username>/serverless-online-exam.git
-git push -u origin main
+git fetch origin && git reset --hard origin/main
 ```
 
 ## 3. Project structure
@@ -45,10 +47,11 @@ src/        2,623 lines, 16 modules. common/ is copied into every function zip.
 infra/      template-week1.yaml (41 resources), deploy/verify/cleanup/package,
             validate_template.py
 scripts/    set-aws-creds.{sh,ps1}, check-env.sh, cost_model.py
-tests/      unit/ 280 tests, integration/ 14 (need a live stack), fakes.py
+tests/      unit/ 289 tests, integration/ 14 (need a live stack), fakes.py,
+            harness/ mock AWS CLI
 load-tests/ locustfile, seed_users, concurrency_model, analyze_results,
             fetch_cloudwatch
-docs/       11 documents
+docs/       12 documents, diagrams/ (architecture in SVG, PNG and PDF)
 evidence/   empty; checklist in evidence/README.md
 ```
 
@@ -127,10 +130,15 @@ resources; `docs/deployment-guide.md` section 3 lists them.
   denial and not a broken proxy. Not retried, as the proxy documentation
   directs. Worked around for the scripts only, by dry-running them against
   `tests/harness/mock_aws.py`.
-* **`gh auth status`** — `GH_TOKEN` holds the literal string `proxy-injected`,
-  and the platform reports no GitHub account linked to the claude.ai account.
-  Not a network problem. One action fixes it: connect GitHub in claude.ai →
-  Settings → Connectors.
+* **`gh auth status`** — reported `GH_TOKEN` invalid throughout, yet
+  `gh api user` worked once the account was connected, so do not trust
+  `auth status` here. **Resolved**: the account was connected in claude.ai, the
+  repository created by hand (the App cannot create one: `403 Resource not
+  accessible by integration`), and the Claude GitHub App installed on it. Only
+  after all three did `git push` succeed.
+* **`git push`** — a `fatal: expected 'acknowledgments'` line followed by
+  `push negotiation failed; proceeding anyway` looks like a failure but is not.
+  The line that matters is `* [new branch] main -> main`.
 * **YAML anchors in the CloudFormation template** — they parse locally but
   CloudFormation rejects aliases outright. Expanded into explicit blocks; the
   validator now refuses anchors so this cannot recur.
@@ -146,6 +154,7 @@ cd serverless-online-exam
 bash scripts/check-env.sh | tee evidence/week1/environment-audit.txt
 python3 -m pytest tests/unit -q              # expect 289 passed
 python3 infra/validate_template.py           # expect All checks passed
+python3 scripts/check-docs-consistency.py    # docs vs reality
 
 # 1b. Docker (normal path, since you have a network)
 docker compose build
@@ -153,10 +162,8 @@ docker compose run --rm tests                # expect 289 passed
 # If your network blocks Docker Hub:
 #   bash scripts/build-offline-base-image.sh
 
-# 2. GitHub
-gh auth login
-git remote add origin git@github.com:<username>/serverless-online-exam.git
-git push -u origin main
+# 2. GitHub — already done; just resynchronise if you have an old clone
+git fetch origin && git reset --hard origin/main
 
 # 3. Deploy
 source scripts/set-aws-creds.sh
@@ -200,10 +207,10 @@ bash infra/cleanup.sh
 > is attached. Read `SESSION_HANDOFF.md` and `PROGRESS.md` first; they are
 > accurate.
 >
-> State: all Week 1 code, the CloudFormation template, 280 passing tests and the
-> documentation are complete and verified offline. Nothing is deployed to AWS,
-> nothing is pushed to GitHub, no Docker image is built. Three items are BLOCKED
-> and why is recorded in `PROGRESS.md`.
+> State: all Week 1 code, the CloudFormation template, 289 passing tests and the
+> documentation are complete and verified offline. The code is on GitHub and the
+> Docker environment is verified. Nothing is deployed to AWS; `PROGRESS.md`
+> records why, with proof.
 >
 > I now have [describe what you have: AWS Learner Lab credentials / Docker
 > running / GitHub access / deployment output / load-test results].

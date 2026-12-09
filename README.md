@@ -12,6 +12,8 @@ services. Students sit an exam whose questions and options are shuffled
 server-side per attempt, submit once, and are graded asynchronously through a
 queue. Staff export cohort results as CSV from S3.
 
+**Repository:** https://github.com/sunnycaption/serverless-online-exam
+
 **Status:** Week 1 foundation. Code, infrastructure, tests and documentation are
 complete and verified offline; the Docker environment and both deployment
 scripts have been executed and verified too. AWS deployment is pending and must
@@ -95,12 +97,15 @@ src/            Lambda source. common/ is bundled into every function's zip.
 infra/          template-week1.yaml, deploy.sh, verify.sh, cleanup.sh,
                 package.sh, validate_template.py
 scripts/        set-aws-creds.{sh,ps1}, check-env.sh, cost_model.py
-tests/          unit/ (280 tests), integration/ (live API), fakes.py
+tests/          unit/ (289 tests), integration/ (live API), fakes.py,
+                harness/ (mock AWS CLI)
 load-tests/     locustfile.py, seed_users.py, concurrency_model.py,
                 analyze_results.py, fetch_cloudwatch.py
 docs/           architecture, api-design, security, dynamodb-design,
                 cost-estimation, deployment-guide, environment-setup,
-                docker-guide, load-test-plan, week1-report, ai-assistance
+                docker-guide, load-test-plan, week1-report, ai-assistance,
+                bao-cao-tuan-1 (Vietnamese weekly report)
+docs/diagrams/  architecture diagram in SVG, PNG and PDF
 evidence/       screenshots and transcripts (see evidence/README.md)
 ```
 
@@ -159,6 +164,8 @@ docker compose run --rm validate
 | LabRole, no IAM users or roles | validator rejects any IAM resource | verified |
 | `Project` / `Owner` tags | validator requires both on every taggable resource | verified |
 | Weekly worklog with hours | `WORKLOG.md` | **hours to be filled in by the student** |
+| Source code on Git | https://github.com/sunnycaption/serverless-online-exam | pushed, 16 commits |
+| Architecture diagram | `docs/diagrams/architecture.{svg,png,pdf}` | exported |
 | Declare AI-assisted parts | `docs/ai-assistance.md` | complete |
 
 ## Headline findings so far
