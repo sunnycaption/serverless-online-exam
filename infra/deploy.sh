@@ -72,12 +72,31 @@ if aws ssm get-parameter --name "${SECRET_PARAM}" --with-decryption \
   echo "Reusing the existing SecureString at ${SECRET_PARAM}"
 else
   echo "Creating a new 64-character random key at ${SECRET_PARAM}"
-  NEW_SECRET="$(python3 -c 'import secrets; print(secrets.token_urlsafe(48))')"
-  aws ssm put-parameter --name "${SECRET_PARAM}" --type SecureString \
-      --value "${NEW_SECRET}" --region "${REGION}" \
-      --tags "Key=Project,Value=${PROJECT}" "Key=Owner,Value=${OWNER_TAG}" >/dev/null \
-    || die "Could not write the SSM parameter. Check that the lab allows ssm:PutParameter."
-  unset NEW_SECRET
+  # The secret is passed through a 0600 temp file with --cli-input-json, not as
+  # --value on the command line. Command-line arguments are world-readable
+  # through /proc and show up in "ps aux" for as long as the call runs, which on
+  # a shared lab machine is a real exposure. The file is unlinked immediately
+  # and also on any early exit.
+  PARAM_FILE="$(mktemp)"
+  chmod 600 "${PARAM_FILE}"
+  trap 'rm -f "${PARAM_FILE}"' EXIT INT TERM
+  python3 - "${PARAM_FILE}" "${SECRET_PARAM}" "${PROJECT}" "${OWNER_TAG}" <<'PYGEN'
+import json, secrets, sys
+path, name, project, owner = sys.argv[1:5]
+with open(path, "w", encoding="utf-8") as handle:
+    json.dump({
+        "Name": name,
+        "Value": secrets.token_urlsafe(48),
+        "Type": "SecureString",
+        "Description": "JWT signing key for the exam platform",
+        "Tags": [{"Key": "Project", "Value": project},
+                 {"Key": "Owner", "Value": owner}],
+    }, handle)
+PYGEN
+  aws ssm put-parameter --cli-input-json "file://${PARAM_FILE}" --region "${REGION}" >/dev/null \
+    || { rm -f "${PARAM_FILE}"
+         die "Could not write the SSM parameter. Check that the lab allows ssm:PutParameter."; }
+  rm -f "${PARAM_FILE}"
 fi
 # Confirm it can actually be read back with decryption, because that is what
 # the functions do at cold start. Failing here is far cheaper than failing
@@ -97,12 +116,26 @@ if aws ssm get-parameter --name "${ADMIN_CODE_PARAM}" --with-decryption \
   echo "Reusing the existing code at ${ADMIN_CODE_PARAM}"
 else
   echo "Creating a new administrator registration code at ${ADMIN_CODE_PARAM}"
-  NEW_CODE="$(python3 -c 'import secrets; print(secrets.token_urlsafe(24))')"
-  aws ssm put-parameter --name "${ADMIN_CODE_PARAM}" --type SecureString \
-      --value "${NEW_CODE}" --region "${REGION}" \
-      --tags "Key=Project,Value=${PROJECT}" "Key=Owner,Value=${OWNER_TAG}" >/dev/null \
-    || die "Could not write the admin code parameter."
-  unset NEW_CODE
+  # Same reasoning as the JWT key above: never on the command line.
+  CODE_FILE="$(mktemp)"
+  chmod 600 "${CODE_FILE}"
+  trap 'rm -f "${CODE_FILE}"' EXIT INT TERM
+  python3 - "${CODE_FILE}" "${ADMIN_CODE_PARAM}" "${PROJECT}" "${OWNER_TAG}" <<'PYGEN'
+import json, secrets, sys
+path, name, project, owner = sys.argv[1:5]
+with open(path, "w", encoding="utf-8") as handle:
+    json.dump({
+        "Name": name,
+        "Value": secrets.token_urlsafe(24),
+        "Type": "SecureString",
+        "Description": "Administrator registration code for the exam platform",
+        "Tags": [{"Key": "Project", "Value": project},
+                 {"Key": "Owner", "Value": owner}],
+    }, handle)
+PYGEN
+  aws ssm put-parameter --cli-input-json "file://${CODE_FILE}" --region "${REGION}" >/dev/null \
+    || { rm -f "${CODE_FILE}"; die "Could not write the admin code parameter."; }
+  rm -f "${CODE_FILE}"
 fi
 echo "Retrieve it when you need to create the admin account:"
 echo "  aws ssm get-parameter --name ${ADMIN_CODE_PARAM} --with-decryption --query Parameter.Value --output text"

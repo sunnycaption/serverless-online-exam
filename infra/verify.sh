@@ -93,7 +93,11 @@ if aws s3api head-bucket --bucket "${BUCKET}" --region "${REGION}" 2>/dev/null; 
     --output text 2>/dev/null)"
   check "default encryption" "AES256" "${ENC}"
   # Prove, rather than assert, that the bucket is not world readable.
-  HTTP="$(curl -s -o /dev/null -w '%{http_code}' "https://${BUCKET}.s3.${REGION}.amazonaws.com/" || echo "000")"
+  # No "|| echo 000" here: curl's -w already emits 000 when the request fails,
+  # and appending another produced the nonsense value "000000".
+  HTTP="$(curl -s -o /dev/null -w '%{http_code}' --max-time 15 \
+            "https://${BUCKET}.s3.${REGION}.amazonaws.com/" 2>/dev/null)"
+  HTTP="${HTTP:-000}"
   if [[ "${HTTP}" == "403" ]]; then
     ok "anonymous HTTP GET returns 403 Forbidden"
   else
@@ -119,8 +123,8 @@ print("  [ OK ]   %s: visibility=%ss retention=%ss messages=%s" % (
 redrive = a.get("RedrivePolicy")
 if redrive:
     policy = json.loads(redrive)
-    status = "OK" if policy.get("maxReceiveCount") == 3 else "FAIL"
-    print("  [ %s ]   %s: maxReceiveCount=%s -> DLQ" % (status, name, policy.get("maxReceiveCount")))
+    status = " OK " if policy.get("maxReceiveCount") == 3 else "FAIL"
+    print("  [%s]   %s: maxReceiveCount=%s -> DLQ" % (status, name, policy.get("maxReceiveCount")))
 '
 done
 
@@ -137,7 +141,7 @@ import json, sys
 c = json.load(sys.stdin)
 reserved = '${reserved}'
 over = reserved not in ('None', '') and int(reserved) > 10
-print('  [ %s ]   %s: %s %sMB %ss reserved=%s%s' % (
+print('  [%s]   %s: %s %sMB %ss reserved=%s%s' % (
     'FAIL' if over or reserved in ('None','') else ' OK ',
     c['FunctionName'], c['Runtime'], c['MemorySize'], c['Timeout'], reserved,
     '  <-- EXCEEDS THE LIMIT OF 10' if over else ''))
@@ -156,7 +160,7 @@ if not mappings:
     print("  [FAIL]   no event source mapping: submissions would never be graded")
 for m in mappings:
     partial = "ReportBatchItemFailures" in (m.get("FunctionResponseTypes") or [])
-    print("  [ %s ]   state=%s batchSize=%s window=%ss partialFailure=%s" % (
+    print("  [%s]   state=%s batchSize=%s window=%ss partialFailure=%s" % (
         " OK " if m["State"] == "Enabled" and partial else "FAIL",
         m["State"], m["BatchSize"], m.get("MaximumBatchingWindowInSeconds", 0), partial))
 '
@@ -173,7 +177,7 @@ if not subs:
     print("  [info]   redeploy with ALERT_EMAIL=you@example.com to add one.")
 for s in subs:
     pending = s["SubscriptionArn"] == "PendingConfirmation"
-    print("  [ %s ]   %s -> %s%s" % (
+    print("  [%s]   %s -> %s%s" % (
         "info" if pending else " OK ", s["Protocol"], s["Endpoint"],
         "  <-- NOT CONFIRMED: click the link in that inbox" if pending else " (confirmed)"))
 '
@@ -189,7 +193,7 @@ alarms = json.load(sys.stdin).get("MetricAlarms", [])
 print("  [info]   %d alarm(s) configured" % len(alarms))
 for a in sorted(alarms, key=lambda x: x["AlarmName"]):
     actions = "SNS" if a.get("AlarmActions") else "NO ACTION"
-    print("  [ %s ]   %-46s %-18s %s" % (
+    print("  [%s]   %-46s %-18s %s" % (
         " OK " if a.get("AlarmActions") else "FAIL",
         a["AlarmName"], a["StateValue"], actions))
 '
@@ -205,7 +209,7 @@ settings = stage.get("methodSettings", {})
 if not settings:
     print("  [FAIL]   no method settings: throttling is not configured")
 for path, s in settings.items():
-    print("  [ %s ]   %s rate=%s/s burst=%s metrics=%s" % (
+    print("  [%s]   %s rate=%s/s burst=%s metrics=%s" % (
         " OK " if s.get("throttlingRateLimit") else "FAIL", path,
         s.get("throttlingRateLimit"), s.get("throttlingBurstLimit"),
         s.get("metricsEnabled")))

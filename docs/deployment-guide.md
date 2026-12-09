@@ -61,6 +61,40 @@ bash infra/cleanup.sh                  # asks for typed confirmation
     reliable fix.
 11. **Prints the outputs** and the next commands.
 
+## 2a. The scripts have been dry-run, not just written
+
+`deploy.sh` makes 23 AWS calls in a specific order, and `verify.sh` runs over 40
+checks. A single malformed argument in either costs a whole lab session to
+discover, so both were executed end to end against
+`tests/harness/mock_aws.py`, a stand-in CLI that answers every call and records
+its exact argument vector.
+
+What that confirmed:
+
+* `deploy.sh` completes and exits 0, including the path where the lab denies
+  `iam:GetRole` and the conventional `LabRole` ARN has to be assumed;
+* all 13 parameter overrides match parameters the template actually declares,
+  and every template parameter without a `Default` is supplied;
+* the ordering is safe: identity, then validate, then upload, then deploy, then
+  redeploy the stage, with the signing key proven readable before anything
+  depends on it;
+* the five zips go to distinct content-hash keys, each matching its
+  `CodeKey*` override;
+* a region outside us-east-1 / us-west-2 is refused *before* anything is
+  created;
+* no secret is ever passed on a command line;
+* `verify.sh` runs all fourteen sections without a shell error.
+
+Nine regression tests in `tests/unit/test_deploy_script.py` keep this true. Run
+them any time:
+
+```bash
+python3 -m pytest tests/unit/test_deploy_script.py -v
+```
+
+This says nothing about whether **AWS** accepts the calls — only a real
+deployment shows that. It does mean the script's own bugs are already out.
+
 ## 3. What gets created
 
 41 CloudFormation resources:

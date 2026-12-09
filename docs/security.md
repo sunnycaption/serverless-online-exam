@@ -67,6 +67,19 @@ Minting refuses a key shorter than 32 bytes, and refuses a `str` rather than
 `bytes`, which prevents the classic mistake of signing with the literal text of
 a key.
 
+### How the key reaches SSM
+
+`deploy.sh` generates the key and writes it with
+`aws ssm put-parameter --cli-input-json file://<temp>`, where the temp file is
+`chmod 600` and unlinked immediately and on any early exit.
+
+It deliberately does **not** use `--value`. An earlier version did, and a
+dry-run audit of the script's argument vectors caught it: command-line
+arguments are readable through `/proc` and appear in `ps aux` for as long as the
+call runs, so on a shared university lab machine the signing key was exposed to
+every other user of that machine. A regression test now asserts that no AWS call
+in `deploy.sh` ever passes `--value`.
+
 ### Rotation
 
 Replace the SSM value and the next cold start picks it up. Every existing token
@@ -269,3 +282,4 @@ violated by accident.
 | No MFA for admins | Out of scope |
 | Admin role is self-assignable at registration | **Fixed.** Found while writing this document: `role: "admin"` was accepted from any caller. Now gated by a registration code (section 4.1). Still not ideal — a shared code is weaker than an admin-only invite flow — but no longer an open door. |
 | Presigned URLs are bearer capabilities | Anyone with the link can download for 15 minutes |
+| Secret briefly exists in a temp file during deployment | Accepted. `chmod 600`, unlinked immediately. The alternative, `--value`, is worse: it exposes the secret in `ps aux` to every user on the machine |
