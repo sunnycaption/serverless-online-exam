@@ -1,0 +1,8 @@
+========================================================================
+CloudFormation template validation: infra/template-week1.yaml
+========================================================================
+  note    parsed 41 resources, 23 parameters, 15 outputs
+  note    visibility timeout 180s is 6x the worker timeout 30s
+  note    cross-checked 12 API routes against the handlers
+
+All checks passed.

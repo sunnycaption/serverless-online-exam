@@ -1,0 +1,50 @@
+==============================================================
+ Docker verification
+ Generated: 2026-12-09 01:45:03 UTC
+ NOTE: produced in a sandbox with no registry access, so the
+       base image was assembled with scripts/build-offline-base-image.sh
+       instead of 'docker compose build'. The Dockerfile's apt and pip
+       layers are therefore NOT verified here; everything else is.
+==============================================================
+
+--- versions ---
+Docker version 29.10.1, build c48360f
+Docker Compose version v5.8.1
+
+--- daemon ---
+Server 29.10.1 | storage overlay2 | cgroup cgroupfs v1 | os Ubuntu 24.04.5 LTS
+
+--- compose file validity ---
+docker compose config: VALID
+services (default profile): tests package validate 
+profiles:                   load tools 
+
+--- images ---
+IMAGE                               ID             DISK USAGE   CONTENT SIZE   EXTRA
+serverless-online-exam-dev:latest   8992b6fdd8a6        174MB             0B        
+
+--- compose service: validate ---
+========================================================================
+CloudFormation template validation: infra/template-week1.yaml
+========================================================================
+  note    parsed 41 resources, 23 parameters, 15 outputs
+  note    visibility timeout 180s is 6x the worker timeout 30s
+  note    cross-checked 12 API routes against the handlers
+
+All checks passed.
+
+--- compose service: package ---
+  built auth.zip      21730 bytes
+  built exams.zip     20951 bytes
+  built submissions.zip  23382 bytes
+  built grading.zip   22188 bytes
+  built reports.zip   21428 bytes
+Packages are in /app/build
+
+--- compose service: tests ---
+........................................................................ [ 24%]
+........................................................................ [ 49%]
+........................................................................ [ 74%]
+........................................................................ [ 99%]
+.                                                                        [100%]
+289 passed in 5.41s

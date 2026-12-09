@@ -1,0 +1,35 @@
+==========================================================
+ Environment audit  2026-12-09 01:45:15 UTC
+==========================================================
+  TOOL                   STATUS       DETAIL
+  --------------------------------------------------------
+  git                    installed    git version 2.43.0
+  python3                installed    Python 3.13.18
+  pip3                   installed    pip 26.2.1 from /usr/local/lib/python3.13/site-p
+  aws (CLI v2)           MISSING      required: AWS CLI v2
+  docker                 installed    Docker version 29.10.1, build c48360f
+  docker compose         installed    Docker Compose version v5.8.1
+  node                   installed    v22.23.5
+  zip                    installed    Copyright (c) 1990-2008 Info-ZIP - Type 'zip "-L
+  curl                   installed    curl 8.5.0 (x86_64-pc-linux-gnu) libcurl/8.5.0 O
+  sam                    MISSING      optional: this project deploys with plain CloudFormation
+
+--- Python version check ---
+  python 3.13.18  -> OK (3.10+ required)
+
+--- Python packages (development only; Lambda needs none of these) ---
+  pytest     installed    test runner
+  jwt        installed    cross-validates the hand-written JWT implementation
+  locust     MISSING      load testing
+  requests   installed    integration tests
+  yaml       installed    CloudFormation template validator
+  boto3      MISSING      only needed if you script AWS locally; Lambda provides its own
+
+--- Docker daemon ---
+  daemon is running: 29.10.1
+
+--- AWS credentials ---
+
+==========================================================
+ 8 tool(s) present, 2 missing
+==========================================================

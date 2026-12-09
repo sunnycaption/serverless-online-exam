@@ -1,0 +1,83 @@
+========================================================
+ Week 1 verification
+ Stack:   serverless-online-exam-dev
+ Region:  us-east-1
+ Time:    2026-12-08 18:59:59 UTC
+ Account: 123456789012
+========================================================
+
+--- CloudFormation stack ---
+  [ OK ]   stack status = CREATE_COMPLETE
+  [info]   managed resources: 41
+
+--- DynamoDB tables ---
+  [ OK ]   serverless-online-exam-dev-users: ACTIVE, PAY_PER_REQUEST, 0 GSI
+  [ OK ]   serverless-online-exam-dev-exams: ACTIVE, PAY_PER_REQUEST, 1 GSI
+  [ OK ]   serverless-online-exam-dev-questions: ACTIVE, PAY_PER_REQUEST, 0 GSI
+  [ OK ]   serverless-online-exam-dev-submissions: ACTIVE, PAY_PER_REQUEST, 2 GSI
+  [ OK ]   submissions TTL = ENABLED
+
+--- S3 reports bucket ---
+  [ OK ]   bucket exists: serverless-online-exam-dev-reports-123456789012
+  [ OK ]   all four public-access blocks = TrueTrueTrueTrue
+  [ OK ]   default encryption = AES256
+  [FAIL]   anonymous HTTP GET returned 000; expected 403
+
+--- SQS grading queue and DLQ ---
+  [ OK ]   serverless-online-exam-dev-grading: visibility=180s retention=345600s messages=0
+  [ OK ]   serverless-online-exam-dev-grading: maxReceiveCount=3 -> DLQ
+  [ OK ]   serverless-online-exam-dev-grading-dlq: visibility=180s retention=345600s messages=0
+
+--- Lambda functions and reserved concurrency ---
+  [ OK ]   serverless-online-exam-dev-auth: python3.12 512MB 15s reserved=5
+  [info]   serverless-online-exam-dev-auth: role=LabRole layers=0 vpc=False
+  [ OK ]   serverless-online-exam-dev-exams: python3.12 256MB 15s reserved=5
+  [info]   serverless-online-exam-dev-exams: role=LabRole layers=0 vpc=False
+  [ OK ]   serverless-online-exam-dev-submissions: python3.12 256MB 15s reserved=10
+  [info]   serverless-online-exam-dev-submissions: role=LabRole layers=0 vpc=False
+  [ OK ]   serverless-online-exam-dev-grading: python3.12 256MB 30s reserved=5
+  [info]   serverless-online-exam-dev-grading: role=LabRole layers=0 vpc=False
+  [ OK ]   serverless-online-exam-dev-reports: python3.12 512MB 60s reserved=2
+  [info]   serverless-online-exam-dev-reports: role=LabRole layers=0 vpc=False
+
+--- SQS to Lambda event source mapping ---
+  [ OK ]   state=Enabled batchSize=10 window=5s partialFailure=True
+
+--- SNS alert topic ---
+  [ OK ]   topic: arn:aws:sns:us-east-1:123456789012:serverless-online-exam-dev-alerts
+  [info]   email -> student@example.com  <-- NOT CONFIRMED: click the link in that inbox
+
+--- CloudWatch alarms ---
+  [info]   12 alarm(s) configured
+  [ OK ]   serverless-online-exam-dev-api-4xx             OK                 SNS
+  [ OK ]   serverless-online-exam-dev-api-5xx             OK                 SNS
+  [ OK ]   serverless-online-exam-dev-api-latency         OK                 SNS
+  [ OK ]   serverless-online-exam-dev-auth-errors         OK                 SNS
+  [ OK ]   serverless-online-exam-dev-auth-throttled      OK                 SNS
+  [ OK ]   serverless-online-exam-dev-dlq-not-empty       OK                 SNS
+  [ OK ]   serverless-online-exam-dev-grading-backlog     OK                 SNS
+  [ OK ]   serverless-online-exam-dev-grading-errors      OK                 SNS
+  [ OK ]   serverless-online-exam-dev-grading-throttled   OK                 SNS
+  [ OK ]   serverless-online-exam-dev-submissions-errors  OK                 SNS
+  [ OK ]   serverless-online-exam-dev-submissions-slow    OK                 SNS
+  [ OK ]   serverless-online-exam-dev-submissions-throttled OK                 SNS
+
+--- API Gateway stage and throttling ---
+  [ OK ]   */* rate=100.0/s burst=200 metrics=True
+  [info]   stage=dev deployment=dep123
+  [info]   API resources: 12
+
+--- Live API smoke test ---
+  [info]   base URL: https://abc123def4.execute-api.us-east-1.amazonaws.com/dev
+  [FAIL]   GET /exams without a token: expected '401', got '000'
+  [FAIL]   GET /exams with a forged token: expected '401', got '000'
+  [FAIL]   POST /auth/register with invalid input: expected '400', got '000'
+  [info]   GET an unknown route returned 000 (403 or 404 are both normal for API Gateway)
+
+--- Resource tagging ---
+  [info]   resources carrying Project=serverless-online-exam: 41
+
+========================================================
+ Passed: 10    Failed: 4
+========================================================
+Some checks failed. Record them as BLOCKED in PROGRESS.md with the reason.

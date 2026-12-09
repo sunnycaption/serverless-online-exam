@@ -1,0 +1,75 @@
+==============================================================
+ infra/deploy.sh dry-run against the mock AWS CLI
+ Generated: 2026-12-09 01:45:15 UTC
+
+ This is NOT a deployment. AWS endpoints are unreachable from the
+ development sandbox (the egress proxy answers CONNECT with 403), so
+ deploy.sh was run against tests/harness/mock_aws.py, which answers
+ every AWS call and records the exact argument vector of each one.
+
+ It verifies the script's own logic: ordering, argument construction,
+ the LabRole-denied fallback, content-hash S3 keys, the complete
+ parameter set, and that no secret reaches a command line.
+ It does not verify that AWS accepts any of it.
+==============================================================
+
+
+=== Preflight ===
+aws-cli/2.31.4 Python/3.12.6 Linux/6.1 exe/x86_64.ubuntu.24
+Region us-east-1 is allowed by the assignment.
+Account:  123456789012
+Identity: arn:aws:sts::123456789012:assumed-role/voclabs/user3038=student
+Region:   us-east-1
+Stack:    serverless-online-exam-dev
+Time:     2026-12-08T18:57:18Z (UTC)
+
+=== Locating LabRole ===
+iam:GetRole was denied, which is normal in the lab.
+Assuming the conventional ARN: arn:aws:iam::123456789012:role/LabRole
+
+=== Validating the template ===
+========================================================================
+CloudFormation template validation: infra/template-week1.yaml
+========================================================================
+  note    parsed 41 resources, 23 parameters, 15 outputs
+  note    visibility timeout 180s is 6x the worker timeout 30s
+  note    cross-checked 12 API routes against the handlers
+
+All checks passed.
+aws cloudformation validate-template: OK
+
+=== JWT signing key ===
+Creating a new 64-character random key at /serverless-online-exam/dev/jwt-secret
+Read-back with decryption: OK
+
+=== Administrator registration code ===
+Reusing the existing code at /serverless-online-exam/dev/admin-code
+Retrieve it when you need to create the admin account:
+  aws ssm get-parameter --name /serverless-online-exam/dev/admin-code --with-decryption --query Parameter.Value --output text
+
+=== Building deployment packages ===
+  built auth.zip      21730 bytes
+  built exams.zip     20951 bytes
+  built submissions.zip  23382 bytes
+  built grading.zip   22188 bytes
+  built reports.zip   21428 bytes
+Packages are in /home/claude/serverless-online-exam/build
+
+=== Code bucket serverless-online-exam-code-123456789012-us-east-1 ===
+Creating bucket.
+{}
+{}
+{}
+
+=== Uploading function code ===
+  auth         -> code/dev/auth-1bb6d9ce9371f442.zip
+  exams        -> code/dev/exams-c272936d0f7186c5.zip
+  submissions  -> code/dev/submissions-825b232c5ca644e3.zip
+  grading      -> code/dev/grading-bb17242db4ccedac.zip
+  reports      -> code/dev/reports-40b24bcaa4a68a9c.zip
+
+=== Deploying stack serverless-online-exam-dev ===
+Waiting for changeset to be created..
+Waiting for stack create/update to complete
+Successfully created/updated stack - serverless-online-exam-dev
+
