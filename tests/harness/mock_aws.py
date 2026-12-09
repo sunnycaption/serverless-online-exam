@@ -1,0 +1,286 @@
+#!/usr/bin/env python3
+"""A stand-in for the AWS CLI, used to exercise infra/deploy.sh without AWS.
+
+Why this exists: deploy.sh is ~200 lines of bash that orchestrates a dozen AWS
+calls in a specific order, and a single malformed argument (a missing
+--parameter-overrides entry, a quoting mistake, a wrong --query) costs a whole
+Learner Lab session to discover. The AWS egress endpoints are unreachable from
+the development sandbox, so the script could not be run against the real CLI.
+
+This mock answers every call deploy.sh makes with a plausible response and
+records the full argument vector of each one to a JSONL file. The recording is
+then asserted against in tests/unit/test_deploy_script.py.
+
+What this DOES verify: command ordering, argument construction, --query
+expressions, the LabRole fallback path, the content-hash S3 keys, the complete
+parameter-override set, and that the script reaches the end and exits 0.
+
+What this does NOT verify: that AWS accepts any of it. Only a real deployment
+can show that. This harness is about catching the script's own bugs.
+
+Behaviour is switched with environment variables:
+  MOCK_AWS_LOG          path to the JSONL recording (required)
+  MOCK_AWS_FAIL_GETROLE 1 to simulate the lab denying iam:GetRole
+  MOCK_AWS_NO_SECRET    1 to simulate the SSM parameters not existing yet
+  MOCK_AWS_NO_BUCKET    1 to simulate the code bucket not existing yet
+"""
+import json
+import os
+import sys
+
+ACCOUNT = "123456789012"
+REST_API_ID = "abc123def4"
+LOG = os.environ.get("MOCK_AWS_LOG", "/tmp/mock-aws.jsonl")
+
+
+def record(argv):
+    with open(LOG, "a", encoding="utf-8") as handle:
+        handle.write(json.dumps(argv) + "\n")
+
+
+def out(text):
+    sys.stdout.write(text if text.endswith("\n") else text + "\n")
+
+
+def main():
+    argv = sys.argv[1:]
+    record(argv)
+    joined = " ".join(argv)
+
+    if "--version" in argv:
+        out("aws-cli/2.31.4 Python/3.12.6 Linux/6.1 exe/x86_64.ubuntu.24")
+        return 0
+
+    # --- sts -------------------------------------------------------------
+    if argv[:2] == ["sts", "get-caller-identity"]:
+        identity = {
+            "UserId": "AROAEXAMPLEID:user3038",
+            "Account": ACCOUNT,
+            "Arn": "arn:aws:sts::%s:assumed-role/voclabs/user3038=student" % ACCOUNT,
+        }
+        if "--query" in argv:
+            query = argv[argv.index("--query") + 1]
+            out(identity.get(query, "None"))
+        else:
+            out(json.dumps(identity))
+        return 0
+
+    # --- iam -------------------------------------------------------------
+    if argv[:2] == ["iam", "get-role"]:
+        if os.environ.get("MOCK_AWS_FAIL_GETROLE") == "1":
+            sys.stderr.write(
+                "An error occurred (AccessDenied) when calling the GetRole operation: "
+                "User is not authorized to perform: iam:GetRole\n")
+            return 254
+        out("arn:aws:iam::%s:role/LabRole" % ACCOUNT)
+        return 0
+
+    # --- ssm -------------------------------------------------------------
+    if argv[:2] == ["ssm", "get-parameter"]:
+        name = argv[argv.index("--name") + 1]
+        if os.environ.get("MOCK_AWS_NO_SECRET") == "1" and "created" not in open(LOG).read():
+            sys.stderr.write("An error occurred (ParameterNotFound)\n")
+            return 254
+        if "--query" in argv:
+            query = argv[argv.index("--query") + 1]
+            if query == "Parameter.Name":
+                out(name)
+            elif query == "Parameter.Value":
+                out("mock-secret-value-not-a-real-key")
+            else:
+                out("None")
+        else:
+            out(json.dumps({"Parameter": {"Name": name, "Type": "SecureString",
+                                          "Value": "mock-secret-value-not-a-real-key"}}))
+        return 0
+
+    if argv[:2] == ["ssm", "put-parameter"]:
+        # A real secret must never be logged, so record that it happened and
+        # assert separately that --value never appears in the recording.
+        with open(LOG, "a", encoding="utf-8") as handle:
+            handle.write(json.dumps(["__note__", "created"]) + "\n")
+        out(json.dumps({"Version": 1, "Tier": "Standard"}))
+        return 0
+
+    # --- s3 --------------------------------------------------------------
+    if argv[:2] == ["s3api", "head-bucket"]:
+        if os.environ.get("MOCK_AWS_NO_BUCKET") == "1":
+            sys.stderr.write("An error occurred (404) when calling the HeadBucket operation\n")
+            return 254
+        return 0
+
+    if argv[:2] == ["s3", "cp"]:
+        return 0
+
+    # --- cloudformation ---------------------------------------------------
+    if argv[:2] == ["cloudformation", "validate-template"]:
+        out(json.dumps({"Parameters": [], "Description": "mock"}))
+        return 0
+
+    if argv[:2] == ["cloudformation", "deploy"]:
+        out("Waiting for changeset to be created..\nWaiting for stack create/update to complete\n"
+            "Successfully created/updated stack - serverless-online-exam-dev")
+        return 0
+
+    if argv[:2] == ["cloudformation", "describe-stacks"]:
+        outputs = {
+            "ApiBaseUrl": "https://%s.execute-api.us-east-1.amazonaws.com/dev" % REST_API_ID,
+            "RestApiId": REST_API_ID,
+            "GradingQueueUrl": "https://sqs.us-east-1.amazonaws.com/%s/serverless-online-exam-dev-grading" % ACCOUNT,
+            "GradingDlqUrl": "https://sqs.us-east-1.amazonaws.com/%s/serverless-online-exam-dev-grading-dlq" % ACCOUNT,
+            "ReportsBucketName": "serverless-online-exam-dev-reports-%s" % ACCOUNT,
+            "AlertsTopicArn": "arn:aws:sns:us-east-1:%s:serverless-online-exam-dev-alerts" % ACCOUNT,
+        }
+        if "--query" in argv:
+            query = argv[argv.index("--query") + 1]
+            if "StackStatus" in query:
+                out("CREATE_COMPLETE")
+                return 0
+            for key, value in outputs.items():
+                if "'%s'" % key in query:
+                    out(value)
+                    return 0
+            if "Outputs[]" in query:
+                out("\n".join("%s\t%s" % kv for kv in outputs.items()))
+                return 0
+            out("None")
+        else:
+            out(json.dumps({"Stacks": [{"StackStatus": "CREATE_COMPLETE",
+                                        "Outputs": [{"OutputKey": k, "OutputValue": v}
+                                                    for k, v in outputs.items()]}]}))
+        return 0
+
+    # --- api gateway ------------------------------------------------------
+    if argv[:2] == ["apigateway", "create-deployment"]:
+        out(json.dumps({"id": "dep123", "createdDate": "2026-12-09T00:00:00Z"}))
+        return 0
+
+    # --- read-only calls used by infra/verify.sh --------------------------
+    # verify.sh pipes several of these into python3, so the JSON shape matters.
+    if argv[:2] == ["dynamodb", "describe-table"]:
+        name = argv[argv.index("--table-name") + 1]
+        indexes = ([{"IndexName": "userExam-index"}, {"IndexName": "exam-index"}]
+                   if name.endswith("submissions") else
+                   [{"IndexName": "status-index"}] if name.endswith("exams") else [])
+        table = {"Table": {"TableName": name, "TableStatus": "ACTIVE",
+                           "BillingModeSummary": {"BillingMode": "PAY_PER_REQUEST"},
+                           "GlobalSecondaryIndexes": indexes}}
+        if "--query" in argv:
+            query = argv[argv.index("--query") + 1]
+            if "TableStatus" in query:
+                out("ACTIVE")
+            elif "BillingMode" in query:
+                out("PAY_PER_REQUEST")
+            elif "GlobalSecondaryIndexes" in query:
+                out(str(len(indexes)))
+            else:
+                out("None")
+        else:
+            out(json.dumps(table))
+        return 0
+
+    if argv[:2] == ["dynamodb", "describe-time-to-live"]:
+        out("ENABLED")
+        return 0
+
+    if argv[:2] == ["s3api", "get-public-access-block"]:
+        out("True\tTrue\tTrue\tTrue")
+        return 0
+
+    if argv[:2] == ["s3api", "get-bucket-encryption"]:
+        out("AES256")
+        return 0
+
+    if argv[:2] == ["sqs", "get-queue-attributes"]:
+        url = argv[argv.index("--queue-url") + 1]
+        name = url.rsplit("/", 1)[-1]
+        attrs = {"QueueArn": "arn:aws:sqs:us-east-1:%s:%s" % (ACCOUNT, name),
+                 "VisibilityTimeout": "180", "MessageRetentionPeriod": "345600",
+                 "ApproximateNumberOfMessages": "0"}
+        if not name.endswith("dlq"):
+            attrs["RedrivePolicy"] = json.dumps(
+                {"deadLetterTargetArn": "arn:aws:sqs:us-east-1:%s:%s-dlq" % (ACCOUNT, name),
+                 "maxReceiveCount": 3})
+        out(json.dumps({"Attributes": attrs}))
+        return 0
+
+    if argv[:2] == ["lambda", "get-function-configuration"]:
+        name = argv[argv.index("--function-name") + 1]
+        memory = 512 if name.endswith(("auth", "reports")) else 256
+        timeout = 30 if name.endswith("grading") else (60 if name.endswith("reports") else 15)
+        out(json.dumps({"FunctionName": name, "Runtime": "python3.12",
+                        "MemorySize": memory, "Timeout": timeout,
+                        "Role": "arn:aws:iam::%s:role/LabRole" % ACCOUNT,
+                        "Layers": [], "VpcConfig": {}}))
+        return 0
+
+    if argv[:2] == ["lambda", "get-function-concurrency"]:
+        name = argv[argv.index("--function-name") + 1]
+        reserved = {"auth": 5, "exams": 5, "submissions": 10, "grading": 5, "reports": 2}
+        out(str(reserved.get(name.rsplit("-", 1)[-1], 5)))
+        return 0
+
+    if argv[:2] == ["lambda", "list-event-source-mappings"]:
+        out(json.dumps({"EventSourceMappings": [
+            {"State": "Enabled", "BatchSize": 10, "MaximumBatchingWindowInSeconds": 5,
+             "FunctionResponseTypes": ["ReportBatchItemFailures"]}]}))
+        return 0
+
+    if argv[:2] == ["sns", "list-subscriptions-by-topic"]:
+        out(json.dumps({"Subscriptions": [
+            {"Protocol": "email", "Endpoint": "student@example.com",
+             "SubscriptionArn": "PendingConfirmation"}]}))
+        return 0
+
+    if argv[:2] == ["cloudwatch", "describe-alarms"]:
+        names = ["submissions-throttled", "submissions-errors", "submissions-slow",
+                 "auth-throttled", "auth-errors", "grading-errors", "grading-throttled",
+                 "dlq-not-empty", "grading-backlog", "api-5xx", "api-4xx", "api-latency"]
+        out(json.dumps({"MetricAlarms": [
+            {"AlarmName": "serverless-online-exam-dev-%s" % n, "StateValue": "OK",
+             "AlarmActions": ["arn:aws:sns:us-east-1:%s:alerts" % ACCOUNT]} for n in names]}))
+        return 0
+
+    if argv[:2] == ["apigateway", "get-stage"]:
+        out(json.dumps({"stageName": "dev", "deploymentId": "dep123",
+                        "methodSettings": {"*/*": {"throttlingRateLimit": 100.0,
+                                                   "throttlingBurstLimit": 200,
+                                                   "metricsEnabled": True}}}))
+        return 0
+
+    if argv[:2] == ["apigateway", "get-resources"]:
+        out("12")
+        return 0
+
+    if argv[:2] == ["cloudformation", "list-stack-resources"]:
+        if "--query" in argv and "length" in argv[argv.index("--query") + 1]:
+            out("41")
+        else:
+            out(json.dumps({"StackResourceSummaries": []}))
+        return 0
+
+    if argv[:2] == ["cloudformation", "describe-stack-events"]:
+        out(json.dumps({"StackEvents": []}))
+        return 0
+
+    if argv[0] == "resourcegroupstaggingapi":
+        out("41")
+        return 0
+
+    if argv[0] == "logs":
+        out("None")
+        return 0
+
+    # Generic catch-all for the remaining s3api writes (create-bucket,
+    # put-public-access-block, put-bucket-encryption, put-bucket-tagging).
+    # It must come AFTER the specific read handlers above, or it shadows them.
+    if argv[0] == "s3api":
+        out("{}")
+        return 0
+
+    sys.stderr.write("mock_aws: unhandled command: %s\n" % joined)
+    return 97
+
+
+if __name__ == "__main__":
+    sys.exit(main())
