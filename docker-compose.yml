@@ -23,6 +23,11 @@ services:
       # Mounted read-write so pytest can write its cache, but the image already
       # contains a copy, so the container also works without the mount.
       - ./:/app
+    # Set explicitly rather than inherited from the image's WORKDIR. Running
+    # the compose stack against an image built another way (see
+    # scripts/build-offline-base-image.sh) showed the container starting in /
+    # and every relative path failing.
+    working_dir: /app
     command: ["pytest", "tests/unit", "-q"]
 
   # Build the Lambda deployment zips inside the container, so the artefacts do
@@ -35,6 +40,7 @@ services:
         condition: service_completed_successfully
     volumes:
       - ./:/app
+    working_dir: /app
     command: ["bash", "infra/package.sh"]
 
   # Validate the CloudFormation template offline.
@@ -43,6 +49,7 @@ services:
     container_name: exam-validate
     volumes:
       - ./:/app
+    working_dir: /app
     command: ["python", "infra/validate_template.py"]
 
   # Locust web UI for interactive load tests.
@@ -113,6 +120,7 @@ services:
       API_BASE_URL: "${API_BASE_URL:-}"
     volumes:
       - ./:/app
+    working_dir: /app
     command: ["bash"]
     stdin_open: true
     tty: true

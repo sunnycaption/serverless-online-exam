@@ -114,6 +114,45 @@ docker image prune -f
 | `HEALTHCHECK` importing the application | proves the image can actually load the code |
 | `.dockerignore` excludes `.env`, `aws-creds.*`, `*.pem` | **a secret copied into a layer stays in that layer even if deleted later** |
 
+## 5a. When the network blocks Docker Hub
+
+University and corporate networks often block `registry-1.docker.io`, and so
+did the sandbox this project was developed in: both Docker Hub and
+`public.ecr.aws` answered `403`. That makes `docker compose build` impossible,
+because it cannot pull `python:3.12-slim-bookworm`.
+
+There is a way round it that needs no registry at all:
+
+```bash
+bash scripts/build-offline-base-image.sh
+```
+
+It assembles a root filesystem from the Python already installed on the machine
+— interpreter, standard library, the packages the suite needs, a small set of
+shell utilities, and every shared library resolved with `ldd` — then imports it
+with `docker import` and tags it `serverless-online-exam-dev:latest`, the name
+the compose file expects. The result is about 152 MB and takes under a minute.
+
+Afterwards the compose services work normally:
+
+```bash
+docker compose run --rm tests        # 289 passed
+docker compose run --rm validate
+docker compose run --rm package
+```
+
+**State the limitation if you use this in a report:** the image is assembled
+from the host, so it does *not* verify the Dockerfile's `apt` and `pip` layers.
+It verifies the compose wiring and that the suite passes in a container. Use
+`docker compose build` wherever the network allows it.
+
+Starting a daemon by hand, if Docker Desktop is not an option on Linux:
+
+```bash
+sudo dockerd --host=unix:///var/run/docker.sock --storage-driver=overlay2 &
+docker info
+```
+
 ## 6. Troubleshooting
 
 | Symptom | Fix |
@@ -123,7 +162,9 @@ docker image prune -f
 | `docker compose up` says `locust` is not a service | it is behind a profile: `docker compose --profile load up locust` |
 | Tests pass on the host but fail in the container | usually `PYTHONPATH`; the image sets `/app/src` |
 | Port 8089 already in use | `docker compose down`, or change the mapping |
-| Image build fails at `pip install` | no network in the build; check Docker's DNS or proxy settings |
+| Image build fails at `pip install` | no network in the build; check Docker's DNS or proxy settings, or use `scripts/build-offline-base-image.sh` (section 5a) |
+| `docker pull` returns 403 or times out | the network blocks the registry; see section 5a |
+| Container starts in `/` and relative paths fail | an image without `WORKDIR`; the compose file now sets `working_dir` explicitly, so update your copy |
 | Files created by the container are root-owned | the image runs as uid 1000; if your host uid differs, `sudo chown -R $USER .` |
 
 ## 7. Verification evidence
