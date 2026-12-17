@@ -13,14 +13,24 @@
 
 ### 1.1. Xử lý 4 yêu cầu trong nhận xét tuần 1 của thầy
 
-**(1) httpMethod của integration ở 4 route GET: giữ POST, có giải thích và kiểm chứng** — commit `4bf2d09`
+**(1) Chuẩn hóa httpMethod của integration ở 4 route GET, deploy.sh + verify.sh trên Learner Lab, ảnh output stack** — commit `4bf2d09` (quy tắc 12), evidence `evidence/week2/get-experiment/`
 
-- Em đã kiểm tra lại và quyết định **không đổi sang GET**. Cả 12 operation đều dùng `type: aws_proxy`, tức là API Gateway gọi Lambda thông qua Lambda Invoke API, mà API này chỉ nhận phương thức POST. Tài liệu API Gateway (mục *Set up Lambda proxy integrations*) ghi rõ: "you must use the HTTP method of POST for the integration request".
-- Cần phân biệt hai lớp phương thức:
-  - Phương thức của **route**, tức là phương thức client gửi tới (`get:` trong OpenAPI): vẫn là GET cho 4 route `GET /exams`, `GET /exams/{examId}`, `GET /results/{submissionId}`, `GET /reports/exams/{examId}/stats`. Đây là lớp đúng chuẩn REST.
-  - Phương thức của **integration**, tức là phương thức API Gateway dùng để gọi Lambda (`httpMethod`): bắt buộc là POST.
-- Nếu đổi integration sang GET, CloudFormation vẫn tạo được stack, nhưng mọi request vào 4 route đó sẽ trả về lỗi 500.
-- Để giữ đúng điều này về sau, em thêm **quy tắc thứ 12** vào `infra/validate_template.py`: mọi integration `aws_proxy` phải có `httpMethod: POST`. Có test `tests/unit/test_validate_template.py::test_lambda_proxy_integration_with_get_is_rejected` chứng minh validator từ chối bản template có integration GET.
+- Em đã **thử chuẩn hóa thật** 4 route `GET /exams`, `GET /exams/{examId}`, `GET /results/{submissionId}`, `GET /reports/exams/{examId}/stats` sang integration `httpMethod: GET` trên Learner Lab (tài khoản `471211072836`, `us-east-1`, ngày 17/12/2026), rồi đo kết quả:
+
+| Bước | Cấu hình | Kết quả | Ảnh |
+|---|---|---|---|
+| A (14:52Z) | Integration GET, `deploy.sh` nguyên bản | Validator (quy tắc 12) chặn trước khi deploy: 4 lỗi, `deploy exit: 1` | `13-get-A-validator-blocks.png` |
+| B (14:54Z) | Integration GET, tạm bỏ validator **chỉ trên bản sao ở lab** | Deploy thành công. API Gateway xác nhận 4 route có integration `AWS_PROXY GET` | `14-get-B-integration-is-GET.png` |
+| B (14:58Z) | như trên | Test tích hợp: **7 failed, 7 passed**. Mọi lời gọi tới 4 route GET trả **500** | `15-get-B-integration-tests-500.png` |
+| B2 (14:59Z) | như trên | curl 4 route GET → **500 `Internal server error`**, `POST /exams` → 401. `verify.sh`: **12 passed / 2 failed** | `16-get-B2-verify-fails-500.png` |
+| C (15:00Z) | Trả về POST (`git checkout`), `deploy.sh` nguyên bản | Validator "All checks passed", deploy exit 0. 4 route GET → 401 (đúng). `verify.sh`: **14 passed / 0 failed** | `17-post-C-deploy-verify-14of14.png` |
+| C (15:17Z) | như trên | Stack `UPDATE_COMPLETE`, bảng Outputs | `18-post-C-stack-outputs.png` |
+
+- **Kết luận:** với Lambda proxy (`type: aws_proxy`), API Gateway gọi Lambda qua Lambda Invoke API, mà API này chỉ nhận POST. Tài liệu API Gateway (mục *Set up Lambda proxy integrations*) ghi: "you must use the HTTP method of POST for the integration request". Thử nghiệm trên đã xác nhận điều này: integration GET làm cả 4 route trả 500. Vì vậy cấu hình đúng sau khi chuẩn hóa là:
+  - Phương thức của **route** (client gọi tới, `get:` trong OpenAPI): **GET** cho 4 route đọc dữ liệu, đúng chuẩn REST.
+  - Phương thức của **integration** (API Gateway gọi Lambda, `httpMethod`): **POST** cho cả 12 operation.
+- Để không ai vô tình đổi lại, em thêm **quy tắc thứ 12** vào `infra/validate_template.py`: mọi integration `aws_proxy` phải có `httpMethod: POST`. Test `tests/unit/test_validate_template.py::test_lambda_proxy_integration_with_get_is_rejected` chứng minh validator từ chối bản template có integration GET. Bước A ở trên cho thấy quy tắc này chặn đúng trên Learner Lab.
+- **Lưu ý khi đo:** lần chạy `verify.sh` ngay sau deploy GET (14:54Z) vẫn báo 14/14 và 4 route trả 401. Lý do: stage vừa redeploy vài giây, cấu hình mới chưa có hiệu lực. Khoảng 3 phút sau thì 500 xuất hiện ổn định (bước B, B2). Vì vậy ở bước C em chờ 60 giây sau deploy rồi mới chạy verify. Log đủ cả hai lần: `B-verify-get.txt` và `B2-verify-get-settled.txt`.
 
 **(2) Lưu log chạy bộ "lỗi cố ý" vào `evidence/`** — commit `4bf2d09` (script), `23bb31a` (log)
 
@@ -92,6 +102,7 @@ Nhận xét:
 | Hạng mục | Commit |
 |---|---|
 | Quy tắc 12 (aws_proxy phải là POST), mutation runner, test | `4bf2d09` |
+| Thử nghiệm integration GET → POST trên Learner Lab, ảnh 13–18, file Word minh chứng | commit chứa `evidence/week2/get-experiment/` |
 | Log chạy 7 lỗi cố ý | `23bb31a` |
 | Script chạy tuần 2 trên Learner Lab | `fe2a12d` |
 | Bản nháp báo cáo tuần 2 | `019b8cc` |
@@ -135,7 +146,7 @@ Nhận xét:
 **Có sử dụng AI.** Công cụ: Claude (Anthropic).
 
 - **AI hỗ trợ:** phân tích nhận xét của thầy về httpMethod; viết quy tắc 12, `infra/mutation_test.py`, `scripts/run-week2.sh` và test; sửa các lỗi của bộ đo tải; viết báo cáo này.
-- **AI thao tác trên AWS theo yêu cầu của em:** AI gõ lệnh vào terminal Learner Lab qua trình duyệt (Chrome DevTools) để deploy, chạy test, đo tải, lấy số liệu CloudWatch và chụp ảnh màn hình terminal. Em tự đăng nhập AWS Academy, bấm Start Lab và tự dán credential của lab. AI không gõ credential.
+- **AI thao tác trên AWS theo yêu cầu của em:** AI gõ lệnh (kể cả thử nghiệm integration GET rồi trả về POST) vào terminal Learner Lab qua trình duyệt (Chrome DevTools) để deploy, chạy test, đo tải, lấy số liệu CloudWatch và chụp ảnh màn hình terminal. Em tự đăng nhập AWS Academy, bấm Start Lab và tự dán credential của lab. AI không gõ credential.
 - **Em tự làm:** kiểm tra lại số liệu trong báo cáo với log trong `evidence/week2/` và khai báo số giờ làm việc.
 
 ---

@@ -1,0 +1,36 @@
+== B. integration tests against the GET-integration stage | 2026-12-17T14:57:43Z
+tests/integration/test_live_api.py::test_unauthenticated_request_is_rejected FAILED [  7%]
+tests/integration/test_live_api.py::test_tampered_token_is_rejected FAILED [ 14%]
+tests/integration/test_live_api.py::test_garbage_token_is_rejected FAILED [ 21%]
+tests/integration/test_live_api.py::test_invalid_input_is_rejected_with_400 PASSED [ 28%]
+tests/integration/test_live_api.py::test_duplicate_registration_conflicts PASSED [ 35%]
+tests/integration/test_live_api.py::test_wrong_password_is_401 PASSED    [ 42%]
+tests/integration/test_live_api.py::test_student_cannot_create_an_exam PASSED [ 50%]
+tests/integration/test_live_api.py::test_security_headers_are_returned FAILED [ 57%]
+tests/integration/test_live_api.py::test_full_exam_lifecycle FAILED      [ 64%]
+tests/integration/test_live_api.py::test_student_cannot_read_another_students_result FAILED [ 71%]
+tests/integration/test_live_api.py::test_csv_export PASSED               [ 78%]
+tests/integration/test_live_api.py::test_throttling_returns_429_under_a_burst FAILED [ 85%]
+tests/integration/test_live_api.py::test_admin_registration_rejects_a_wrong_code PASSED [ 92%]
+tests/integration/test_live_api.py::test_admin_role_cannot_be_self_assigned_without_a_code PASSED [100%]
+>       assert get("/exams").status_code == 401
+E       assert 500 == 401
+>       assert get("/exams", token=student[:-4] + "AAAA").status_code == 401
+E       assert 500 == 401
+>       assert get("/exams", token="not.a.token").status_code == 401
+E       assert 500 == 401
+>       assert headers.get("X-Content-Type-Options") == "nosniff"
+E       AssertionError: assert None == 'nosniff'
+        assert started.status_code == 200, started.text
+        assert paper["questions"], "no questions served"
+        assert "answerIndex" not in started.text, "the answer key leaked to the student"
+        assert resumed["submissionId"] == paper["submissionId"] and resumed["resumed"] is True
+        assert submitted.status_code == 202, submitted.text
+        assert post("/exams/%s/submit" % published_exam, {"answers": answers},
+>           assert response.status_code == 200, response.text
+E           assert 500 == 200
+>       assert response.status_code == 403
+E       assert 500 == 403
+>       assert set(statuses) <= {200, 429}
+E       assert {500} <= {200, 429}
+========================= 7 failed, 7 passed in 28.89s =========================

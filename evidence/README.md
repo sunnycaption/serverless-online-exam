@@ -126,3 +126,9 @@ runs are kept because each exposed a defect in the load test itself:
 
 `screenshots/` holds the terminal captures (01-04 deploy and components,
 11-12 the final load run, `u200-run1-*` and `u200-run2-*` the earlier runs).
+
+`get-experiment/` (screenshots 13-18): the four GET routes switched to an
+integration `httpMethod: GET` on Learner Lab. A: the validator blocks it.
+B/B2: deployed anyway (validator skipped in the lab copy only), the routes
+return 500 and verify.sh fails 2 checks. C: back to POST, deploy.sh and
+verify.sh 14/14, stack outputs.

@@ -1,0 +1,15 @@
+== B. integration httpMethod as deployed in API Gateway | 2026-12-17T14:56:34Z
+POST  /exams/{examId}/status           integration: AWS_PROXY	POST
+POST  /auth/register                   integration: AWS_PROXY	POST
+GET   /results/{submissionId}          integration: AWS_PROXY	GET
+GET   /reports/exams/{examId}/stats    integration: AWS_PROXY	GET
+POST  /reports/exams/{examId}/export   integration: AWS_PROXY	POST
+POST  /exams/{examId}/submit           integration: AWS_PROXY	POST
+POST  /exams/{examId}/questions        integration: AWS_PROXY	POST
+POST  /exams/{examId}/start            integration: AWS_PROXY	POST
+GET   /exams                           integration: AWS_PROXY	GET
+POST  /exams                           integration: AWS_PROXY	POST
+POST  /auth/login                      integration: AWS_PROXY	POST
+GET   /exams/{examId}                  integration: AWS_PROXY	GET
+yxmzvb	2026-12-17T06:54:29-08:00
+aq9j59	Deployed by CloudFormation for stage dev	2026-12-17T05:35:57-08:00

@@ -1,0 +1,37 @@
+== A. GET integration, deploy.sh as committed | 2026-12-17T14:52:48Z | account 471211072836 | us-east-1 | commit e328520
+-                httpMethod: POST
++                httpMethod: GET
+-                httpMethod: POST
++                httpMethod: GET
+-                httpMethod: POST
++                httpMethod: GET
+-                httpMethod: POST
++                httpMethod: GET
+
+=== Preflight ===
+aws-cli/2.1.11 Python/3.7.3 Linux/4.4.0-210-generic exe/x86_64.ubuntu.16 prompt/off
+Region us-east-1 is allowed by the assignment.
+Account:  471211072836
+Identity: arn:aws:sts::471211072836:assumed-role/voclabs/user5762830=24110059@student.hcmute.edu.vn
+Region:   us-east-1
+Stack:    serverless-online-exam-dev
+Time:     2026-12-17T14:52:51Z (UTC)
+
+=== Locating LabRole ===
+Found: arn:aws:iam::471211072836:role/LabRole
+
+=== Validating the template ===
+========================================================================
+CloudFormation template validation: infra/template-week1.yaml
+========================================================================
+  note    parsed 41 resources, 23 parameters, 15 outputs
+  note    visibility timeout 180s is 6x the worker timeout 30s
+  note    cross-checked 12 API routes against the handlers
+
+  PROBLEM GET /exams: Lambda proxy integration httpMethod is 'GET' but must be POST (Lambda is invoked through the POST-only Invoke API)
+  PROBLEM GET /exams/{examId}: Lambda proxy integration httpMethod is 'GET' but must be POST (Lambda is invoked through the POST-only Invoke API)
+  PROBLEM GET /results/{submissionId}: Lambda proxy integration httpMethod is 'GET' but must be POST (Lambda is invoked through the POST-only Invoke API)
+  PROBLEM GET /reports/exams/{examId}/stats: Lambda proxy integration httpMethod is 'GET' but must be POST (Lambda is invoked through the POST-only Invoke API)
+
+4 problem(s) found.
+deploy exit: 1

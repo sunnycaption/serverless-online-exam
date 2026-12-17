@@ -1,0 +1,15 @@
+AdminRegistrationStatus	Gated by the SSM SecureString /serverless-online-exam/dev/admin-code. Read it with: aws ssm get-parameter --name /se
+UsersTableName	serverless-online-exam-dev-users
+RestApiId	x7wzhpgslf
+SubmissionsTableName	serverless-online-exam-dev-submissions
+AlertEmailStatus	No AlertEmail given, so no email subscription was created.
+GradingQueueUrl	https://sqs.us-east-1.amazonaws.com/471211072836/serverless-online-exam-dev-grading
+ReportsBucketName	serverless-online-exam-dev-reports-471211072836
+ExamsTableName	serverless-online-exam-dev-exams
+AlertsTopicArn	arn:aws:sns:us-east-1:471211072836:serverless-online-exam-dev-alerts
+ApiBaseUrl	https://x7wzhpgslf.execute-api.us-east-1.amazonaws.com/dev
+GradingDlqUrl	https://sqs.us-east-1.amazonaws.com/471211072836/serverless-online-exam-dev-grading-dlq
+ReservedConcurrencySummary	auth=5 exams=5 submissions=10 grading=5 reports=2
+QuestionsTableName	serverless-online-exam-dev-questions
+DashboardUrl	https://us-east-1.console.aws.amazon.com/cloudwatch/home?region=us-east-1#dashboards:name=serverless-online-exam-dev
+FunctionNames	serverless-online-exam-dev-auth,serverless-online-exam-dev-exams,serverless-online-exam-dev-submissions,serverless-online-exam
