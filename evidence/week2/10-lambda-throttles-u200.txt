@@ -1,0 +1,28 @@
+window 2026-12-17T14:22:18Z .. 2026-12-17T14:28:18Z  commit 74295a2
+auth         Invocations           131.0
+auth         Throttles             0.0
+auth         Errors                0.0
+auth         ConcurrentExecutions  4.0
+exams        Invocations           0
+exams        Throttles             0
+exams        Errors                0
+exams        ConcurrentExecutions  0
+submissions  Invocations           5123.0
+submissions  Throttles             126.0
+submissions  Errors                0.0
+submissions  ConcurrentExecutions  10.0
+grading      Invocations           52.0
+grading      Throttles             2.0
+grading      Errors                0.0
+grading      ConcurrentExecutions  5.0
+reports      Invocations           0
+reports      Throttles             0
+reports      Errors                0
+reports      ConcurrentExecutions  0
+
+Run 3 (final), cross-check against locust (load-u200/*_failures.csv):
+  POST /exams/{id}/start  500 x 126 (14:22:19Z..14:22:28Z, the spawn ramp)
+                          == submissions Throttles 126
+  auth throttles 0: the LoginOnly profile no longer runs (commit 74295a2).
+  Errors 0 in every function. Peak concurrency hit the cap: submissions 10/10,
+  grading 5/5. Screenshot: screenshots/12-after-load-sqs-dlq-alarms-lambda.png

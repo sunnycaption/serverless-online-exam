@@ -1,0 +1,4 @@
+Method,Name,Error,Occurrences,First Seen,Last Seen
+POST,POST /exams/{id}/submit,"CatchResponseError('submit returned 500: {""message"": ""Internal server error""}')",6,2026-12-17T13:47:25Z,2026-12-17T13:47:56Z
+POST,POST /exams/{id}/start,"CatchResponseError('start returned 500: {""message"": ""Internal server error""}')",8476,2026-12-17T13:44:32Z,2026-12-17T13:49:29Z
+POST,POST /auth/login,CatchResponseError('login returned 500'),2194,2026-12-17T13:44:31Z,2026-12-17T13:49:30Z

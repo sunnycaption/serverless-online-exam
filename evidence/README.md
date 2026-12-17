@@ -115,3 +115,14 @@ are in the top navigation bar; for CLI output, `infra/deploy.sh` and
 (01-template-validation ... 09-cloudwatch-metrics), each headed with the
 Account ID, region, UTC time and commit hash. `mutation-test.txt` is the
 deliberate-error run of the template validator (7/7 caught).
+
+Load test, 200 users, 5 minutes. The final run is the top-level
+07/08/10 files and `load-u200/` (commit 74295a2; its CloudWatch cross-check
+is at the end of 08, and 10 is the per-function Lambda table). Two earlier
+runs are kept because each exposed a defect in the load test itself:
+
+- `u200-run1-retry-storm/`: rejected users retried with no wait, 106k requests.
+- `u200-run2-split-login/`: locust also ran the LoginOnly profile, half the users.
+
+`screenshots/` holds the terminal captures (01-04 deploy and components,
+11-12 the final load run, `u200-run1-*` and `u200-run2-*` the earlier runs).

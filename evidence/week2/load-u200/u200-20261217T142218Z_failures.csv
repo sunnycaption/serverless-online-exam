@@ -1,0 +1,2 @@
+Method,Name,Error,Occurrences,First Seen,Last Seen
+POST,POST /exams/{id}/start,"CatchResponseError('start returned 500: {""message"": ""Internal server error""}')",126,2026-12-17T14:22:19Z,2026-12-17T14:22:28Z

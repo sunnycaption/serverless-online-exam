@@ -1,0 +1,90 @@
+{
+  "region": "us-east-1",
+  "window": {
+    "start": "2026-12-17T13:34:31.337967+00:00",
+    "end": "2026-12-17T13:49:31.337967+00:00"
+  },
+  "metrics": {
+    "sub_Invocations": {
+      "error": "Parameter validation failed:\nInvalid length for parameter ExtendedStatistics, value: 0, valid min length: 1"
+    },
+    "sub_Throttles": {
+      "error": "Parameter validation failed:\nInvalid length for parameter ExtendedStatistics, value: 0, valid min length: 1"
+    },
+    "sub_Errors": {
+      "error": "Parameter validation failed:\nInvalid length for parameter ExtendedStatistics, value: 0, valid min length: 1"
+    },
+    "sub_ConcurrentExecutions": {
+      "error": "Parameter validation failed:\nInvalid length for parameter ExtendedStatistics, value: 0, valid min length: 1"
+    },
+    "sub_Duration": {
+      "error": "Parameter validation failed:\nInvalid length for parameter ExtendedStatistics, value: 0, valid min length: 1"
+    },
+    "sub_DurationP95": {
+      "error": "Parameter validation failed:\nInvalid length for parameter Statistics, value: 0, valid min length: 1"
+    },
+    "grad_Invocations": {
+      "error": "Parameter validation failed:\nInvalid length for parameter ExtendedStatistics, value: 0, valid min length: 1"
+    },
+    "grad_Throttles": {
+      "error": "Parameter validation failed:\nInvalid length for parameter ExtendedStatistics, value: 0, valid min length: 1"
+    },
+    "grad_Errors": {
+      "error": "Parameter validation failed:\nInvalid length for parameter ExtendedStatistics, value: 0, valid min length: 1"
+    },
+    "grad_ConcurrentExecutions": {
+      "error": "Parameter validation failed:\nInvalid length for parameter ExtendedStatistics, value: 0, valid min length: 1"
+    },
+    "grad_Duration": {
+      "error": "Parameter validation failed:\nInvalid length for parameter ExtendedStatistics, value: 0, valid min length: 1"
+    },
+    "grad_DurationP95": {
+      "error": "Parameter validation failed:\nInvalid length for parameter Statistics, value: 0, valid min length: 1"
+    },
+    "auth_Invocations": {
+      "error": "Parameter validation failed:\nInvalid length for parameter ExtendedStatistics, value: 0, valid min length: 1"
+    },
+    "auth_Throttles": {
+      "error": "Parameter validation failed:\nInvalid length for parameter ExtendedStatistics, value: 0, valid min length: 1"
+    },
+    "auth_Errors": {
+      "error": "Parameter validation failed:\nInvalid length for parameter ExtendedStatistics, value: 0, valid min length: 1"
+    },
+    "auth_ConcurrentExecutions": {
+      "error": "Parameter validation failed:\nInvalid length for parameter ExtendedStatistics, value: 0, valid min length: 1"
+    },
+    "auth_Duration": {
+      "error": "Parameter validation failed:\nInvalid length for parameter ExtendedStatistics, value: 0, valid min length: 1"
+    },
+    "auth_DurationP95": {
+      "error": "Parameter validation failed:\nInvalid length for parameter Statistics, value: 0, valid min length: 1"
+    },
+    "api_Count": {
+      "error": "Parameter validation failed:\nInvalid length for parameter ExtendedStatistics, value: 0, valid min length: 1"
+    },
+    "api_4XXError": {
+      "error": "Parameter validation failed:\nInvalid length for parameter ExtendedStatistics, value: 0, valid min length: 1"
+    },
+    "api_5XXError": {
+      "error": "Parameter validation failed:\nInvalid length for parameter ExtendedStatistics, value: 0, valid min length: 1"
+    },
+    "api_Latency": {
+      "error": "Parameter validation failed:\nInvalid length for parameter Statistics, value: 0, valid min length: 1"
+    },
+    "q_ApproximateNumberOfMessagesVisible": {
+      "error": "Parameter validation failed:\nInvalid length for parameter ExtendedStatistics, value: 0, valid min length: 1"
+    },
+    "q_ApproximateAgeOfOldestMessage": {
+      "error": "Parameter validation failed:\nInvalid length for parameter ExtendedStatistics, value: 0, valid min length: 1"
+    },
+    "dlq_ApproximateNumberOfMessagesVisible": {
+      "error": "Parameter validation failed:\nInvalid length for parameter ExtendedStatistics, value: 0, valid min length: 1"
+    },
+    "dlq_ApproximateAgeOfOldestMessage": {
+      "error": "Parameter validation failed:\nInvalid length for parameter ExtendedStatistics, value: 0, valid min length: 1"
+    },
+    "q_sent": {
+      "error": "Parameter validation failed:\nInvalid length for parameter ExtendedStatistics, value: 0, valid min length: 1"
+    }
+  }
+}

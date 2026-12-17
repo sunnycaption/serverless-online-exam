@@ -1,0 +1,42 @@
+========================================================================
+ 09-cloudwatch-metrics
+ Account ID : 471211072836
+ Region     : us-east-1
+ Stack      : serverless-online-exam-dev
+ UTC time   : 2026-12-17 13:51:56Z
+ Commit     : 7397163
+========================================================================
+/usr/lib/python3.7/site-packages/boto3/compat.py:82: PythonDeprecationWarning: Boto3 will no longer support Python 3.7 starting December 13, 2023. To continue receiving service updates, bug fixes, and security updates please upgrade to Python 3.8 or later. More information can be found here: https://aws.amazon.com/blogs/developer/python-support-policy-updates-for-aws-sdks-and-tools/
+  warnings.warn(warning, PythonDeprecationWarning)
+==============================================================================
+ CloudWatch, last 20 minutes, region us-east-1
+ Window: 13:31:56 to 13:51:56 UTC
+==============================================================================
+
+ Submissions function (reserved concurrency 10)
+  invocations                              8361.0
+  THROTTLES                                8482.0
+  errors                                   0.0
+  peak concurrent executions               10.0
+  mean duration                            125.42 ms
+  p95 duration                             3663.62 ms
+
+ API Gateway
+  requests                                 106836.0
+  4XX (includes 429 from the stage throttle) 91647.0
+  5XX                                      10676.0
+  p95 latency                              1725.47 ms
+
+ Grading
+  worker invocations                       81.0
+  worker errors                            0.0
+  worker throttles                         10.0
+  messages queued                          252.0
+  worst queue backlog                      9.0 s
+  DEAD LETTERS                             0.0
+
+ Server-side throttle rate for the submissions function:
+   8482 throttled of 16843 offered = 50.36%
+
+ Wrote /mnt/vocwork2/work/eee_W_7438899/asn6036345_1/asn6036346_1/work/serverless-online-exam/evidence/week2/cloudwatch-u200.json
+exit status: 0

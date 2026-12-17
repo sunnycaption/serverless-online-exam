@@ -1,0 +1,28 @@
+========================================================================
+ 07-seed-users
+ Account ID : 471211072836
+ Region     : us-east-1
+ Stack      : serverless-online-exam-dev
+ UTC time   : 2026-12-17 14:09:08Z
+ Commit     : 0cf5a33
+========================================================================
+Seeding against https://x7wzhpgslf.execute-api.us-east-1.amazonaws.com/dev
+Created and published exam ex_3bb70a4f6e014eae858a7193ed28f73c with 20 questions
+Creating 250 students at concurrency 4 ...
+  25/250  ok=25 failed=0  7s
+  50/250  ok=50 failed=0  14s
+  75/250  ok=75 failed=0  20s
+  100/250  ok=100 failed=0  27s
+  125/250  ok=125 failed=0  34s
+  150/250  ok=150 failed=0  40s
+  175/250  ok=175 failed=0  46s
+  200/250  ok=200 failed=0  53s
+  225/250  ok=225 failed=0  60s
+  250/250  ok=250 failed=0  66s
+
+Wrote 250 tokens to /mnt/vocwork2/work/eee_W_7438899/asn6036345_1/asn6036346_1/work/serverless-online-exam/load-tests/tokens.json
+
+Now run:
+  export EXAM_ID=ex_3bb70a4f6e014eae858a7193ed28f73c
+  bash load-tests/run-load-test.sh
+exit status: 0

@@ -1,0 +1,55 @@
+========================================================================
+ 06-component-state
+ Account ID : 471211072836
+ Region     : us-east-1
+ Stack      : serverless-online-exam-dev
+ UTC time   : 2026-12-17 13:38:53Z
+ Commit     : 5ed8916
+========================================================================
+--- SQS: grading queue and dead letter queue (both should be 0 after the tests) ---
+--------------------------------------------------------------------------
+|                           GetQueueAttributes                           |
++------------------------------+-----------------------------------------+
+|  ApproximateNumberOfMessages |  ApproximateNumberOfMessagesNotVisible  |
++------------------------------+-----------------------------------------+
+|  0                           |  0                                      |
++------------------------------+-----------------------------------------+
+--------------------------------------------------------------------------
+|                           GetQueueAttributes                           |
++------------------------------+-----------------------------------------+
+|  ApproximateNumberOfMessages |  ApproximateNumberOfMessagesNotVisible  |
++------------------------------+-----------------------------------------+
+|  0                           |  0                                      |
++------------------------------+-----------------------------------------+
+--- S3: CSV reports written by the export test ---
+2026-12-17 05:38:44        704 reports/dev/ex_a2daf5392eab4029bc936a4bb9d01330/results-2026-12-17T13-38-42Z.csv
+--- DynamoDB: item counts ---
+UsersTableName         10
+ExamsTableName         1
+QuestionsTableName     2
+SubmissionsTableName   2
+--- Lambda: reserved concurrency ---
+auth         5
+exams        5
+submissions  10
+grading      5
+reports      2
+--- SNS: subscriptions (PendingConfirmation means the email link was not clicked) ---
+--- CloudWatch: alarm states ---
+------------------------------------------------------------
+|                      DescribeAlarms                      |
++----------------------------------------------------+-----+
+|  serverless-online-exam-dev-api-4xx                |  OK |
+|  serverless-online-exam-dev-api-5xx                |  OK |
+|  serverless-online-exam-dev-api-latency            |  OK |
+|  serverless-online-exam-dev-auth-errors            |  OK |
+|  serverless-online-exam-dev-auth-throttled         |  OK |
+|  serverless-online-exam-dev-dlq-not-empty          |  OK |
+|  serverless-online-exam-dev-grading-backlog        |  OK |
+|  serverless-online-exam-dev-grading-errors         |  OK |
+|  serverless-online-exam-dev-grading-throttled      |  OK |
+|  serverless-online-exam-dev-submissions-errors     |  OK |
+|  serverless-online-exam-dev-submissions-slow       |  OK |
+|  serverless-online-exam-dev-submissions-throttled  |  OK |
++----------------------------------------------------+-----+
+exit status: 0

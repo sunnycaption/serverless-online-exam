@@ -1,0 +1,29 @@
+========================================================================
+ 10-lambda-throttles-u200  (aws cloudwatch get-metric-statistics, Sum,
+ window = load start .. +6 min; screenshot: screenshots/10-lambda-throttles-vs-500-run2.png)
+ Account ID : 471211072836
+ Region     : us-east-1
+ Stack      : serverless-online-exam-dev
+ Commit     : 0cf5a33
+========================================================================
+auth         Invocations  3122.0
+auth         Throttles    2112.0
+auth         Errors       0.0
+exams        Invocations  0
+exams        Throttles    0
+exams        Errors       0
+submissions  Invocations  2303.0
+submissions  Throttles    38.0
+submissions  Errors       0.0
+grading      Invocations  98.0
+grading      Throttles    10.0
+grading      Errors       0.0
+reports      Invocations  0
+reports      Throttles    0
+reports      Errors       0
+
+Cross-check against locust failures (load-u200/*_failures.csv):
+  POST /exams/{id}/start  500 x   38 == submissions Throttles   38
+  POST /auth/login        500 x 2112 == auth Throttles        2112
+Every 5XX in the run is a Lambda reserved-concurrency throttle that API
+Gateway surfaces as 500; no function raised an error.
