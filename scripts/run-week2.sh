@@ -146,17 +146,17 @@ step_metrics() {
 preflight
 steps=("$@")
 [[ ${#steps[@]} -gt 0 ]] || steps=(validate deploy verify components load metrics)
-failed=()
+failed=""
 for step in "${steps[@]}"; do
   [[ "${step}" == preflight ]] && continue
   declare -F "step_${step}" >/dev/null || die "unknown step: ${step}"
-  "step_${step}" || failed+=("${step}")
+  "step_${step}" || failed="${failed} ${step}"
   # deploy must succeed before anything that reads the stack
-  [[ "${step}" == deploy && " ${failed[*]} " == *" deploy "* ]] && break
+  [[ "${step}" == deploy && "${failed} " == *" deploy "* ]] && break
 done
 
 echo
 echo "Evidence written to evidence/week2/. Still needed by hand: console screenshots"
 echo "showing Account ID, Region and the clock (see evidence/README.md)."
-[[ ${#failed[@]} -eq 0 ]] || die "failed step(s): ${failed[*]}"
+[[ -z "${failed}" ]] || die "failed step(s):${failed}"
 echo "All steps passed."
