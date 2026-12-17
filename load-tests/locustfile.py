@@ -116,6 +116,9 @@ def on_stop(environment, **kwargs):
 
 
 class SitExam(SequentialTaskSet):
+    # Every early exit uses reschedule=False so the user waits wait_time
+    # (5-15 s) first: reschedule=True retried instantly and turned the first
+    # u200 run (2026-12-17) into a 300 req/s retry storm against the throttle.
     """One student: start the paper, answer it, submit, then poll the result."""
 
     def on_start(self):
@@ -139,7 +142,7 @@ class SitExam(SequentialTaskSet):
                 # Counted as a success so that the failure column stays
                 # meaningful; the throttle rate is reported separately.
                 response.success()
-                self.interrupt(reschedule=True)
+                self.interrupt(reschedule=False)
             elif response.status_code == 200:
                 payload = response.json()
                 self.submission_id = payload["submissionId"]
@@ -149,11 +152,11 @@ class SitExam(SequentialTaskSet):
             elif response.status_code == 409:
                 # Attempt limit reached: this student already sat the exam.
                 response.success()
-                self.interrupt(reschedule=True)
+                self.interrupt(reschedule=False)
             else:
                 response.failure("start returned %s: %s"
                                  % (response.status_code, response.text[:120]))
-                self.interrupt(reschedule=True)
+                self.interrupt(reschedule=False)
 
     @task
     def answer_the_paper(self):
@@ -169,7 +172,7 @@ class SitExam(SequentialTaskSet):
     @task
     def submit_answers(self):
         if not self.submission_id:
-            self.interrupt(reschedule=True)
+            self.interrupt(reschedule=False)
             return
         # Answer most questions, leave a few blank, as a real cohort would.
         answers = {}
@@ -184,18 +187,18 @@ class SitExam(SequentialTaskSet):
             if response.status_code == 429:
                 bump("throttled_submit")
                 response.success()
-                self.interrupt(reschedule=True)
+                self.interrupt(reschedule=False)
             elif response.status_code == 202:
                 bump("submitted")
                 self.submitted_at = time.time()
                 response.success()
             elif response.status_code == 409:
                 response.success()  # already submitted
-                self.interrupt(reschedule=True)
+                self.interrupt(reschedule=False)
             else:
                 response.failure("submit returned %s: %s"
                                  % (response.status_code, response.text[:120]))
-                self.interrupt(reschedule=True)
+                self.interrupt(reschedule=False)
 
     @task
     def wait_for_the_grade(self):
@@ -205,7 +208,7 @@ class SitExam(SequentialTaskSet):
         while results take longer and longer to appear.
         """
         if not self.submission_id:
-            self.interrupt(reschedule=True)
+            self.interrupt(reschedule=False)
             return
         deadline = time.time() + 120
         attempt = 0

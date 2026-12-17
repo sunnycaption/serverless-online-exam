@@ -134,7 +134,7 @@ component_state() {
 step_load() {
   export API_BASE_URL; API_BASE_URL="$(api_url)"
   export ADMIN_REGISTRATION_CODE; ADMIN_REGISTRATION_CODE="$(admin_code)"
-  run 07-seed-users python3 load-tests/seed_users.py --users "$((LOAD_USERS + 50))"
+  run 07-seed-users python3 load-tests/seed_users.py --users "$((LOAD_USERS + 50))" || return
   USERS="${LOAD_USERS}" run "08-load-test-u${LOAD_USERS}" bash load-tests/run-load-test.sh
 }
 
