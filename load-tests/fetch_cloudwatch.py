@@ -74,12 +74,12 @@ def main():
     collected = {}
     for label, spec in build_queries():
         try:
+            # Pass only the non-empty list: older botocore rejects an empty one.
+            kind = "ExtendedStatistics" if spec["Statistic"].startswith("p") else "Statistics"
             response = client.get_metric_statistics(
                 Namespace=spec["Namespace"], MetricName=spec["MetricName"],
                 Dimensions=spec["Dimensions"], StartTime=start, EndTime=end,
-                Period=args.period,
-                Statistics=[spec["Statistic"]] if not spec["Statistic"].startswith("p") else [],
-                ExtendedStatistics=[spec["Statistic"]] if spec["Statistic"].startswith("p") else [],
+                Period=args.period, **{kind: [spec["Statistic"]]}
             )
         except Exception as exc:  # noqa: BLE001
             collected[label] = {"error": str(exc)[:160]}
