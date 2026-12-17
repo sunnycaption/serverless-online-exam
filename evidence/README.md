@@ -108,3 +108,10 @@ are in the top navigation bar; for CLI output, `infra/deploy.sh` and
 | 7:00–8:30 | Load test: throttling, the CloudWatch dashboard, the alarm firing, the email |
 | 8:30–9:30 | Cost: the model and the actual bill |
 | 9:30–10:00 | What is unfinished, and what would be done next |
+
+## Week 2
+
+`evidence/week2/` holds one transcript per step of `scripts/run-week2.sh`
+(01-template-validation ... 09-cloudwatch-metrics), each headed with the
+Account ID, region, UTC time and commit hash. `mutation-test.txt` is the
+deliberate-error run of the template validator (7/7 caught).
