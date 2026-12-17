@@ -47,7 +47,7 @@ _token_cycle = None
 _token_lock = threading.Lock()
 _seed = {}
 # Counters reported in the summary at the end of the run.
-_stats = {"throttled_start": 0, "throttled_submit": 0, "submitted": 0,
+_stats = {"throttled_start": 0, "throttled_submit": 0, "attempt_limit": 0, "submitted": 0,
           "graded": 0, "grading_timeout": 0, "started": 0}
 _stats_lock = threading.Lock()
 _grading_latencies = []
@@ -98,6 +98,7 @@ def on_stop(environment, **kwargs):
     print("  papers submitted          %d" % _stats["submitted"])
     print("  throttled on /start       %d" % _stats["throttled_start"])
     print("  throttled on /submit      %d" % _stats["throttled_submit"])
+    print("  attempt limit (not load)  %d" % _stats["attempt_limit"])
     print("  total requests            %d" % total_requests)
     if total_requests:
         print("  throttle rate             %.2f%%" % (100.0 * throttled / total_requests))
@@ -137,7 +138,12 @@ class SitExam(SequentialTaskSet):
             "/exams/%s/start" % self.exam_id,
             headers=self.headers, name="POST /exams/{id}/start", catch_response=True,
         ) as response:
-            if response.status_code == 429:
+            if response.status_code == 429 and "ATTEMPT_LIMIT_REACHED" in response.text:
+                # The API answers a finished student's new /start with 429, not 409.
+                bump("attempt_limit")
+                response.success()
+                self.interrupt(reschedule=False)
+            elif response.status_code == 429:
                 bump("throttled_start")
                 # Counted as a success so that the failure column stays
                 # meaningful; the throttle rate is reported separately.
