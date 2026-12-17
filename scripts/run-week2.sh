@@ -40,6 +40,10 @@ preflight() {
   IDENTITY="$(aws sts get-caller-identity --output json 2>/dev/null)" \
     || die "no valid AWS credentials. Start the lab, then: source scripts/set-aws-creds.sh"
   ACCOUNT_ID="$(printf '%s' "${IDENTITY}" | python3 -c 'import json,sys; print(json.load(sys.stdin)["Account"])')"
+  # The lab terminal falls back to the Vocareum host's own role when ~/.aws/credentials
+  # is missing; that is not the student's account, so refuse it.
+  [[ "${IDENTITY}" != *":assumed-role/runserver/"* ]] \
+    || die "these are the Vocareum host credentials, not your lab's. Paste AWS Details > AWS CLI into ~/.aws/credentials"
   COMMIT="$(git rev-parse --short HEAD)"
 }
 
