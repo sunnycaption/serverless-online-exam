@@ -33,10 +33,10 @@ die() { echo "ERROR: $*" >&2; exit 1; }
 preflight() {
   local missing=()
   for tool in aws zip curl git; do command -v "${tool}" >/dev/null 2>&1 || missing+=("${tool}"); done
-  python3 -c 'import sys; assert sys.version_info >= (3, 10)' 2>/dev/null || missing+=("python3>=3.10")
+  python3 -c 'import sys; assert sys.version_info >= (3, 7)' 2>/dev/null || missing+=("python3>=3.7")
   [[ ${#missing[@]} -eq 0 ]] || die "missing: ${missing[*]}. Use WSL Ubuntu: sudo apt install zip curl python3-pip, then install AWS CLI v2."
   python3 -c 'import requests, yaml, pytest, locust' 2>/dev/null \
-    || die "python packages missing: pip install -r requirements-dev.txt"
+    || die "python packages missing: pip3 install --user pytest requests pyyaml locust boto3 (unpinned: the Learner Lab terminal has Python 3.7)"
   IDENTITY="$(aws sts get-caller-identity --output json 2>/dev/null)" \
     || die "no valid AWS credentials. Start the lab, then: source scripts/set-aws-creds.sh"
   ACCOUNT_ID="$(printf '%s' "${IDENTITY}" | python3 -c 'import json,sys; print(json.load(sys.stdin)["Account"])')"
