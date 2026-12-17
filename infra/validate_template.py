@@ -326,10 +326,14 @@ def declared_routes(source_path):
             and isinstance(node.func, ast.Attribute)
             and node.func.attr == "add"
             and len(node.args) >= 2
-            and isinstance(node.args[0], ast.Constant)
-            and isinstance(node.args[1], ast.Constant)
         ):
-            routes.add((node.args[0].value.upper(), node.args[1].value))
+            # literal_eval, not ast.Constant: Python 3.7 (the Learner Lab terminal) parses strings as ast.Str
+            try:
+                method, path = ast.literal_eval(node.args[0]), ast.literal_eval(node.args[1])
+            except ValueError:
+                continue
+            if isinstance(method, str) and isinstance(path, str):
+                routes.add((method.upper(), path))
     return routes
 
 
