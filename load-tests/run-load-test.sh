@@ -42,6 +42,8 @@ one_run() {
   echo " Output:    ${prefix}*"
   echo "=============================================================="
 
+  # ExamTaker only: @tag("auth") on LoginOnly does not exclude it without --tags,
+  # so locust split the users 50/50 with the login profile.
   # --csv-full-history records a time series, not just final totals, which is
   # what makes the throttling onset visible in the report.
   locust -f "${ROOT}/load-tests/locustfile.py" \
@@ -54,6 +56,7 @@ one_run() {
     --csv-full-history \
     --html "${prefix}.html" \
     --exit-code-on-error 0 \
+    ExamTaker \
     2>&1 | tee "${prefix}.log"
 
   echo "Finished: $(date -u '+%Y-%m-%dT%H:%M:%SZ') UTC"
