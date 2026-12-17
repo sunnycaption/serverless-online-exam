@@ -16,6 +16,8 @@ deploy cleanly and then misbehave:
   9. the grading function's timeout fits inside the queue visibility timeout
  10. each function's environment supplies the config values its code needs
  11. the API's OpenAPI routes match the routes registered in the handlers
+ 12. every Lambda proxy integration uses httpMethod POST, whatever the route's
+     own method: API Gateway reaches Lambda through the Invoke API, which is POST
 
 Run: python3 infra/validate_template.py
 Exit status is 0 when every check passes, 1 otherwise.
@@ -31,7 +33,7 @@ except ImportError:  # pragma: no cover
     sys.exit("PyYAML is required: pip install pyyaml")
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-TEMPLATE = os.path.join(ROOT, "infra", "template-week1.yaml")
+TEMPLATE = os.environ.get("CFN_TEMPLATE") or os.path.join(ROOT, "infra", "template-week1.yaml")
 SRC = os.path.join(ROOT, "src")
 CONCURRENCY_CAP = 10
 REQUIRED_TAGS = ("Project", "Owner")
@@ -378,6 +380,11 @@ for route, operations in api_paths.items():
         uri = integration.get("Fn::Sub", "") if isinstance(integration.get("uri"), dict) else ""
         uri = integration.get("uri", {})
         uri = uri.get("Fn::Sub", "") if isinstance(uri, dict) else str(uri)
+        if (str(integration.get("type", "")).lower() == "aws_proxy"
+                and str(integration.get("httpMethod", "")).upper() != "POST"):
+            fail("%s %s: Lambda proxy integration httpMethod is %r but must be POST "
+                 "(Lambda is invoked through the POST-only Invoke API)"
+                 % (method.upper(), route, integration.get("httpMethod")))
         match = re.search(r"\$\{(\w+Function)\.Arn\}", uri)
         api_routes[(method.upper(), route)] = match.group(1) if match else "?"
 
