@@ -124,7 +124,7 @@ def test_a_full_lambda_reaches_the_client_as_429():
 
 def test_a_crash_in_any_function_raises_an_alarm():
     """A crashed function has the same response type as a full one, so the client gets
-    429 for both and the 5xx alarm stays quiet. This alarm is what tells them apart."""
+    429 for both, and the api-5xx alarm fires for both. This one tells them apart."""
     alarm = load_template()["Resources"]["LambdaErrorsAlarm"]["Properties"]
     assert (alarm["Namespace"], alarm["MetricName"]) == ("AWS/Lambda", "Errors")
     assert "Dimensions" not in alarm, "without a dimension the metric covers every function"

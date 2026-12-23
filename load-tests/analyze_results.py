@@ -181,7 +181,7 @@ def main():
             run["failurePercent"])))
 
     print("\nClient against AWS. Every request Lambda refused must show up at the client,")
-    print("as a 500 or as a 429 SERVER_BUSY:")
+    print("as a 500 or as a 429 SERVER_BUSY. API Gateway counts it as 5XX in both cases:")
     print("  " + "".join("%-16s" % column for column in (
         "users", "HTTP 500", "429, full", "429, route", "Lambda refused", "API 5XX", "agree")))
     for run in runs:

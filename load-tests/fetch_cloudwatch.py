@@ -167,7 +167,7 @@ def main():
     print("\n API Gateway")
     show("api_Count", "requests")
     show("api_4XXError", "4XX (includes 429 from the stage throttle)")
-    show("api_5XXError", "5XX")
+    show("api_5XXError", "5XX (includes a full Lambda)")
     show("api_Latency", "p95 latency", "max", " ms")
 
     print("\n Grading")

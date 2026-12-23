@@ -1158,7 +1158,10 @@ Resources:
     Type: AWS::CloudWatch::Alarm
     Properties:
       AlarmName: !Sub "${ProjectName}-${Stage}-api-5xx"
-      AlarmDescription: The API is returning server errors.
+      AlarmDescription: >-
+        API Gateway counted server errors. It counts a full Lambda as well, although
+        the caller gets a 429. If a "-throttled" alarm fired too, the system is only
+        busy; if not, look at lambda-errors.
       Namespace: AWS/ApiGateway
       MetricName: 5XXError
       Dimensions:
@@ -1276,7 +1279,7 @@ Resources:
             {
               "type": "metric", "x": 12, "y": 6, "width": 12, "height": 6,
               "properties": {
-                "title": "API Gateway: requests, 4XX (includes 429 throttles), 5XX",
+                "title": "API Gateway: requests, 4XX (route limits too), 5XX (a full Lambda too)",
                 "region": "${AWS::Region}",
                 "stat": "Sum", "period": 60, "view": "timeSeries",
                 "metrics": [
