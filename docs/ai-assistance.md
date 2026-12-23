@@ -11,53 +11,48 @@ examination. This document is that statement.
 
 ## 1. Tool used
 
-**Claude (Anthropic)**, in a session on 2026-12-09, working from a written
-specification of the project requirements.
+**Claude (Anthropic).** In week 1, one session on 2026-12-09 without access to AWS,
+working from a written specification of the project requirements. In weeks 2 and 3,
+Claude Code on the student's computer, on 2026-12-17 and from 2026-12-23.
 
-## 2. What was AI-generated
+## 2. What the AI wrote
 
-Substantially all of the initial code, infrastructure and documentation in this
-repository was drafted with AI assistance:
+Substantially all of the code, infrastructure and documentation in this repository
+was drafted by the AI:
 
-| Area | Files | Extent |
-|---|---|---|
-| Lambda source | `src/**` (~2,500 lines) | AI-written |
-| Test suite | `tests/**` (289 tests) | AI-written |
-| CloudFormation | `infra/template-week1.yaml` (41 resources) | AI-written |
-| Scripts | `infra/*.sh`, `scripts/*`, `load-tests/*` | AI-written |
-| Documentation | `docs/**`, `README.md` | AI-written |
-| Docker | `Dockerfile`, `docker-compose.yml` | AI-written |
+| Area | Files |
+|---|---|
+| Lambda source | `src/**` |
+| Test suite | `tests/**` |
+| CloudFormation | `infra/template-week1.yaml` |
+| Scripts, load tests, capacity and cost models | `infra/*.sh`, `scripts/*`, `load-tests/*` |
+| Docker | `Dockerfile`, `docker-compose.yml` |
+| Documentation and architecture diagram | `docs/**`, `README.md` |
+| Weekly reports | `docs/bao-cao-tuan-*.md` and the Word files; the student edits and submits them |
 
-## 3. What was NOT AI-generated
+## 3. Who did what on AWS (weeks 2 and 3)
 
-Everything that required access to AWS or to the student's own machine, because
-the AI session had no network access to AWS, no Docker daemon and no GitHub
-credentials:
-
-* every AWS deployment and every resource actually created;
-* all credential handling;
-* every screenshot and all evidence in `evidence/`;
-* every measured load-test result and every figure in the "measured" sections;
-* the actual cost figures read from Billing;
-* the architecture diagram as drawn for submission;
-* the demo video;
-* the hours recorded in `WORKLOG.md`.
+| Work | Who |
+|---|---|
+| Signing in to AWS Academy, starting the lab, pasting the credentials | The student. The AI never typed or stored a credential. |
+| Commands in the lab terminal: deployment, checks, tests, load tests, reading CloudWatch and Cost Explorer | The AI, through the student's browser and with the student's permission |
+| Screenshots of the terminal | The AI |
+| Confirming the SNS subscription, receiving the alarm e-mail and photographing it | The student |
+| Analysing the results and finding the causes | The AI |
+| Choosing between the possible solutions | The student: POST for the integrations in week 2; in week 3, repairing the cause of the 500s instead of only describing it |
+| Hours in `WORKLOG.md` | The student |
 
 **Nothing in this repository claims a result that was not actually produced.**
-Predicted and measured figures are labelled separately throughout. Where a
-section is awaiting real data, it says so and is left blank rather than filled
-with plausible numbers. `PROGRESS.md` uses explicit states (NOT STARTED, IN
-PROGRESS, BLOCKED, COMPLETED, VERIFIED) and reserves VERIFIED for things
-actually checked.
+Predicted and measured figures are labelled separately. Where a section is waiting
+for real data, it says so.
 
-## 4. What the AI session verified, and how
+## 4. What was verified in week 1, without AWS
 
-Not everything was merely written. Within a Linux sandbox with no AWS access,
-the following were actually executed:
+In a Linux sandbox on 2026-12-09, the following were actually executed:
 
 | Check | Result |
 |---|---|
-| 280 unit and handler tests | passed |
+| Unit and handler tests | passed |
 | Hand-written JWT cross-validated against PyJWT, both directions | passed |
 | Fisher-Yates uniformity, chi-square over 6,000 shuffles | passed |
 | CloudFormation template validated against 11 rule classes | passed |
@@ -67,19 +62,11 @@ the following were actually executed:
 | Capacity model and Erlang-B analysis | executed, agreed within expected error |
 | Cost model | executed, with a self-check for linearity |
 | PBKDF2 cost | measured, not assumed |
-| Docker daemon started, all compose services run | 289 tests pass in a container |
+| Docker daemon started, all compose services run | the whole test suite passes in a container |
 | `deploy.sh` and `verify.sh` dry-run against a mock AWS CLI | both complete; 23 calls audited |
 
-What could **not** be verified without AWS: that the template deploys, that the
-API responds, that throttling behaves as predicted, that alarms fire and SNS
-email arrives. Those are Week 1 and Week 2 work on the student's side.
-
-Of the three original blockers, **two were resolved**: Docker (the daemon was
-started and a base image assembled without a registry) and GitHub (the code is
-pushed to https://github.com/sunnycaption/serverless-online-exam).
-**AWS was proven impossible** rather than assumed: every endpoint returns
-`CONNECT tunnel failed, 403` from the egress proxy, and package installs are
-refused by the same policy, so credentials would not have helped.
+What needed AWS (the deployment, the API, throttling, alarms and the SNS e-mail) was
+verified in weeks 2 and 3; the output is in `evidence/week2/` and `evidence/week3/`.
 
 ## 5. Bugs the AI found in its own work
 
@@ -130,6 +117,12 @@ verify script. Code that has never been executed should not be assumed correct,
 which is exactly the distinction `PROGRESS.md` draws between COMPLETED and
 VERIFIED.
 
+The bugs that only showed up on AWS are in section 2 of the weekly reports. Three
+conclusions the AI had drawn from the measurements were also wrong and were
+corrected on 2026-12-23 from the raw data: that cold starts cause most of the 500s,
+that grading takes 14.7 s, and that one attempt per student explains the low request
+count. `docs/load-test-plan.md` sections 3 and 7 show the evidence.
+
 ## 6. Preparing for the oral examination
 
 Study order, with the things most likely to be asked:
@@ -141,11 +134,12 @@ Study order, with the things most likely to be asked:
    permutation is both derived from a secret *and* persisted.
 3. **`src/grading/handler.py`** — the difference between a permanent and a
    transient failure, and why a duplicate delivery is acknowledged as success.
-4. **`docs/load-test-plan.md` section 2** — why Erlang-B and not a queueing
-   model, and why 45% utilisation already causes throttling.
+4. **`docs/load-test-plan.md` sections 2, 3 and 7** — why Erlang-B and not a
+   queueing model, why requests are refused long before the instances are busy all
+   the time, and what was wrong with the first model.
 5. **`infra/template-week1.yaml`** — why no IAM resources, why no VPC, why
    `INCLUDE` projections, and why `LoggingLevel` is deliberately absent.
-6. **`docs/cost-estimation.md` section 4** — why monitoring is 93% of the bill.
+6. **`docs/cost-estimation.md` section 4** — why monitoring costs more than use.
 
 Questions to be ready for, with the answers in this repository:
 
@@ -161,5 +155,7 @@ Questions to be ready for, with the answers in this repository:
 * *How do you know the answer key never leaks?* The serving query excludes it by
   `ProjectionExpression`, so it is never loaded; and the test fakes honour
   projections, so the test is real.
-* *What is the maximum concurrency and how do you know?* Two independent
-  methods, Erlang-B and simulation, agreeing on 300 to 400.
+* *Why does the API answer 429 and not 500 when it is full?* Lambda refuses the
+  request and API Gateway hides that behind a 500. Section 4 of `api-design.md`.
+* *How many users can it carry and how do you know?* The measured table in section 7
+  of `load-test-plan.md`, with the raw files in `evidence/week3/load/`.

@@ -1,5 +1,8 @@
 # Session handoff
 
+> A record of 9 December 2026, kept as it was written. The system has been deployed
+> and measured since; the current state is in `PROGRESS.md`.
+
 **Written:** 2026-12-09, at the end of an AI-assisted session. Docker was
 brought up and verified, and the code was pushed to GitHub, both during the
 session. AWS remains blocked, with the proof recorded below.

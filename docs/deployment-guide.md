@@ -85,8 +85,8 @@ What that confirmed:
 * no secret is ever passed on a command line;
 * `verify.sh` runs all fourteen sections without a shell error.
 
-Nine regression tests in `tests/unit/test_deploy_script.py` keep this true. Run
-them any time:
+The regression tests in `tests/unit/test_deploy_script.py` keep this true. They
+need Linux and are skipped on Windows:
 
 ```bash
 python3 -m pytest tests/unit/test_deploy_script.py -v

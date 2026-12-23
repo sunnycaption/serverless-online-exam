@@ -95,7 +95,7 @@ deployed.
 Verify:
 
 ```bash
-python3 -m pytest tests/unit -q          # expect 280 passed
+python3 -m pytest tests/unit -q          # no test may fail
 python3 infra/validate_template.py       # expect "All checks passed"
 ```
 

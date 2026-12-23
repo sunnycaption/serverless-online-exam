@@ -1,95 +1,36 @@
 # Evidence
 
-Required by the assignment: console and CLI screenshots showing **Account ID,
-Region and time**, source code and templates in Git, a report with an
-architecture diagram, and a demo video of at most 10 minutes.
+Every transcript of weeks 2 and 3 starts with the Account ID, region, UTC time and
+commit hash. The resources live in the student's Learner Lab account and only exist
+while a lab session runs, so the raw data is kept here.
 
-Every screenshot must show Account ID, Region and the time. In the console these
-are in the top navigation bar; for CLI output, `infra/deploy.sh` and
-`infra/verify.sh` print all three at the top of their output.
+## Re-check the numbers without AWS
 
----
+These commands need only Python and the files in this repository:
 
-## Week 1
+```bash
+python load-tests/analyze_results.py evidence/week3/load   # requests, latency, errors; client against CloudWatch
+python scripts/measured_cost.py evidence/week3/load        # cost from the CloudWatch counts
+python load-tests/concurrency_model.py --compare           # capacity model against the four measured runs
+python infra/validate_template.py                          # 12 rules over the template
+python infra/mutation_test.py                              # 8 deliberate errors, all must be caught
+```
 
-### Environment
-- [ ] `week1/environment-audit.txt` — `bash scripts/check-env.sh > evidence/week1/environment-audit.txt`
-- [ ] `week1/test-suite.txt` — `python3 -m pytest tests/unit -q > evidence/week1/test-suite.txt`
-- [ ] `week1/docker-verification.txt` — the transcript from `docs/docker-guide.md` section 7
-- [ ] `week1/template-validation.txt` — `python3 infra/validate_template.py > evidence/week1/template-validation.txt`
+`*_stats.csv` is Locust's own summary, seen from the client. `*-cloudwatch.json` holds
+what AWS counted in the same window. The two are independent, which is what makes the
+comparison worth something.
 
-### AWS identity and lab
-- [ ] `week1/aws-identity.png` — `aws sts get-caller-identity` output
-- [ ] `week1/learner-lab.png` — the lab page showing the session is running and the remaining credit
+## Week 1 (`week1/`, offline)
 
-### Deployment
-- [ ] `week1/deploy-output.txt` — `bash infra/deploy.sh 2>&1 | tee evidence/week1/deploy-output.txt`
-- [ ] `week1/verify-output.txt` — `bash infra/verify.sh 2>&1 | tee evidence/week1/verify-output.txt`
-- [ ] `week1/cloudformation-stack.png` — stack in `CREATE_COMPLETE` with the resource count
-- [ ] `week1/cloudformation-resources.png` — the resource list
-
-### Per service
-- [ ] `week1/dynamodb-tables.png` — four tables, on-demand, showing the GSIs
-- [ ] `week1/dynamodb-submissions-indexes.png` — both GSIs with their projections
-- [ ] `week1/s3-bucket-public-access.png` — all four blocks on
-- [ ] `week1/s3-bucket-encryption.png` — AES256 default encryption
-- [ ] `week1/sqs-queues.png` — grading queue and DLQ with `maxReceiveCount: 3`
-- [ ] `week1/sns-topic.png` — topic with a **confirmed** subscription
-- [ ] `week1/lambda-functions.png` — five functions
-- [ ] `week1/lambda-concurrency.png` — reserved concurrency on each, **none above 10**
-- [ ] `week1/apigateway-stage.png` — stage showing the throttle rate and burst
-- [ ] `week1/cloudwatch-alarms.png` — 12 alarms, each with an SNS action
-- [ ] `week1/cloudwatch-dashboard.png` — the dashboard
-- [ ] `week1/tags.png` — `Project` and `Owner` tags on resources
-
-### Working system
-- [ ] `week1/integration-tests.txt` — `pytest tests/integration -v`
-- [ ] `week1/api-smoke.txt` — the curl transcript from `docs/deployment-guide.md` section 5
-- [ ] `week1/no-answer-leak.txt` — the `grep -c answerIndex` check returning 0
-- [ ] `week1/admin-gate.txt` — self-assigning `role: admin` returning 403
-
----
-
-## Weeks 2 to 4
-
-### Load testing (advanced requirement 1)
-- [ ] `loadtest/u200-*.html`, `u500-*.html`, `u1000-*.html` — Locust reports
-- [ ] `loadtest/analyze-output.txt` — `analyze_results.py` output
-- [ ] `loadtest/cloudwatch-throttles-200.png`, `-500.png`, `-1000.png`
-- [ ] `loadtest/cloudwatch-concurrency.png` — peak at exactly 10, never above
-- [ ] `loadtest/cloudwatch-queue-backlog.png`
-- [ ] `loadtest/cloudwatch-snapshot.json` — `fetch_cloudwatch.py --output`
-
-### Alarms and notifications (advanced requirement 2)
-- [ ] `alarms/alarm-in-alarm-state.png` — `submissions-throttled` in ALARM
-- [ ] `alarms/alarm-history.png` — state transitions during the load test
-- [ ] `alarms/sns-email.png` — the alert email actually received
-
-### Security (advanced requirement 3)
-- [ ] `security/jwt-tests.txt` — the 53 JWT tests passing
-- [ ] `security/tampered-token.txt` — 401 on a modified token
-- [ ] `security/expired-token.txt` — 401 on an expired token
-- [ ] `security/validation-rejections.txt` — 400 on invalid input per endpoint
-- [ ] `security/s3-anonymous-403.txt` — anonymous GET on the bucket returning 403
-
-### Cost (advanced requirement 4)
-- [ ] `cost/cost-explorer-by-service.png`
-- [ ] `cost/learner-lab-credit.png` — credit before and after
-- [ ] `cost/cost-model-output.txt` — `python3 scripts/cost_model.py`
-
-### Final
-- [ ] `final/architecture-diagram.png` — from `docs/architecture.md`
-- [ ] `final/demo-video.mp4` — **10 minutes maximum**
-- [ ] `final/cleanup-output.txt` — `infra/cleanup.sh` transcript
-
----
+Environment audit, test suite, template validation, Docker, and the deployment scripts
+run against a stand-in for the AWS CLI. Nothing in this folder comes from AWS.
 
 ## Rules
 
 * **Never fabricate a screenshot.** A missing screenshot costs a mark; a faked
   one is academic misconduct.
 * **Never mark something VERIFIED that was not checked.** `PROGRESS.md` has a
-  BLOCKED state for exactly this.
+  COMPLETED state for exactly this.
 * **Redact credentials.** Account ID is required and fine. Access keys, secret
   keys and session tokens must never appear. If a terminal screenshot includes
   `aws_secret_access_key`, retake it.

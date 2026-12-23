@@ -12,9 +12,9 @@ The assignment requires a weekly worklog recording each student's role and hours
 
 **Two rules observed in this file:**
 
-1. **Hours are not invented.** Rows below marked *AI-assisted* record work done
-   in an AI session on 2026-12-09 and carry no student hours. Rows for your own
-   work have blank hours for you to fill in with real figures as you go.
+1. **Hours are the student's own figures.** Weeks 1 and 2 are copied from the
+   submitted weekly reports. A blank cell has not been filled in yet; it is never
+   an estimate by the AI. The table of the AI session carries no hours.
 2. **AI-assisted work is labelled**, as the assignment requires. The full
    declaration is in `docs/ai-assistance.md`.
 
@@ -60,53 +60,46 @@ resources were created; the session had no AWS access. See
 | 2026-12-09 | Pushed to GitHub | 16 commits; removed the Claude co-author trailer and fixed a placeholder author email | VERIFIED | https://github.com/sunnycaption/serverless-online-exam |
 | 2026-12-09 | Documentation audit | Corrected stale counts and claims across 8 files | VERIFIED | `scripts/check-docs-consistency.py` |
 
-### My own work
+### Hours, as in the submitted week 1 report
 
-Fill this in with real dates and real hours as you do the work. Keep the task
-names so the two tables line up.
-
-| Date | Task | Description | Hours | Status | Evidence |
-|---|---|---|---|---|---|
-| | Install tools | Docker Desktop, AWS CLI v2, Python, venv | | | `evidence/week1/environment-audit.txt` |
-| | Build the Docker image properly | `docker compose build` (verifies the apt and pip layers, which the sandbox could not) | | | `docker compose run --rm tests` |
-| | Review the code | Read and understand JWT, shuffle, grading idempotency, the template | | | notes |
-| | ~~Push to GitHub~~ | Done in the AI session | — | DONE | https://github.com/sunnycaption/serverless-online-exam |
-| | Deploy Week 1 | `infra/deploy.sh` on the Learner Lab | | | `evidence/week1/deploy-output.txt` |
-| | Verify the deployment | `infra/verify.sh`, record every FAIL | | | `evidence/week1/verify-output.txt` |
-| | Confirm SNS | Click the confirmation link, check the status | | | `evidence/week1/sns-topic.png` |
-| | Seed an exam | Admin account, exam, questions, publish | | | `evidence/week1/api-smoke.txt` |
-| | Integration tests | `pytest tests/integration -v` | | | `evidence/week1/integration-tests.txt` |
-| | Capture evidence | Screenshots per `evidence/README.md` | | | `evidence/week1/` |
-| | ~~Architecture diagram~~ | Done in the AI session | — | DONE | `docs/diagrams/architecture.png` |
-| | Write the Week 1 report | Fill in `docs/week1-report.md` | | | that file |
-| | Clean up | `infra/cleanup.sh`, record the cost | | | `evidence/week1/cleanup-output.txt` |
-| | **Week 1 total** | | | | |
-
-Target: at least 8 hours. `docs/week1-report.md` has an estimate of 10 to 13.
+| Task | Hours |
+|---|---|
+| Study the AWS services; design the architecture, data model and API | 2.0 |
+| Source code of the five Lambda functions and the test suite | 2.0 |
+| CloudFormation template, deployment and check scripts | 1.5 |
+| Docker setup, running the tests, reviewing the results | 1.5 |
+| Architecture diagram, technical documents, weekly report | 1.0 |
+| **Week 1 total** | **8.0** |
 
 ---
 
 ## Week 2 — implement core features on AWS and test each component
 
-| Date | Task | Description | Hours | Status | Evidence |
-|---|---|---|---|---|---|
-| | | | | | |
-| | **Week 2 total** | | | | |
+Hours as in the submitted week 2 report. AI-assisted; who did what is in
+`docs/ai-assistance.md` section 3.
 
-Planned: deploy and exercise each component individually; seed load-test users;
-first load-test run at 200 users; begin filling in
-`docs/load-test-plan.md` section 7.
+| Date | Task | Hours | Status | Evidence |
+|---|---|---|---|---|
+| 2026-12-17 | Review the week 1 feedback; try GET and POST integrations on the lab | 1.0 | VERIFIED | `evidence/week2/get-experiment/` |
+| 2026-12-17 | Validator rule 12, mutation runner and tests | 2.0 | VERIFIED | `evidence/week2/02-mutation-test.txt` |
+| 2026-12-17 | Week 2 runner; deploy and test on the Learner Lab | 3.0 | VERIFIED | `evidence/week2/03-deploy.txt` to `06-component-state.txt` |
+| 2026-12-17 | Load test with 200 users, fixes to the load tools, CloudWatch data | 2.5 | VERIFIED | `evidence/week2/load-u200/` |
+| 2026-12-17 | Evidence and weekly report | 2.5 | COMPLETED | `docs/bao-cao-tuan-2.md` |
+| | **Week 2 total** | **11.0** | | |
 
 ## Week 3 — integration, security, monitoring, automation
 
-| Date | Task | Description | Hours | Status | Evidence |
-|---|---|---|---|---|---|
-| | | | | | |
-| | **Week 3 total** | | | | |
-
-Planned: full load-test sweep at 200/500/1,000; capture throttling and the alarm
-firing with the SNS email; verify every security control against the live API;
-add CORS if a browser demo is wanted.
+| Date | Task | Hours | Status | Evidence |
+|---|---|---|---|---|
+| 2026-12-23 | Route limits, 429 test rewritten to send in parallel | | VERIFIED | commits `4088c13`, `566e0d3` |
+| 2026-12-23 | Deploy; fix the disabled grading trigger and the checks `verify.sh` did not count | | VERIFIED | commit `68072de`, `evidence/week3/02-verify.txt` |
+| 2026-12-23 | Load tests with 200, 500 and 1,000 users, CloudWatch data | | VERIFIED | `evidence/week3/load/` |
+| 2026-12-23 | SNS e-mail, test alarm, measured cost, Cost Explorer | | VERIFIED | commits `c61b632`, `f2ca87d` |
+| 2026-12-23 | Check the raw data again; design of the fix | | COMPLETED | commit `51191d1` |
+| 2026-12-23 | 429 when Lambda is full, 10 instances in total, faster start | | COMPLETED | commits `b52f6b7`, `71250d9`, `29e6658` |
+| 2026-12-23 | Correct the load tools and the capacity model | | VERIFIED offline | commits `2ae824b`, `65ec12f` |
+| | Second lab run, weekly report | | | |
+| | **Week 3 total** | | | |
 
 ## Week 4 — overall testing, cost optimisation, cleanup, report, demo
 
@@ -115,8 +108,8 @@ add CORS if a browser demo is wanted.
 | | | | | | |
 | | **Week 4 total** | | | | |
 
-Planned: refine the capacity model with measured durations; record actual cost;
-delete resources; final report; demo video (10 minutes maximum).
+Planned: overall test, delete the resources, final report, demo video (10 minutes
+maximum).
 
 ---
 
@@ -124,8 +117,8 @@ delete resources; final report; demo video (10 minutes maximum).
 
 | Week | Hours | Minimum required |
 |---|---|---|
-| 1 | | 8 |
-| 2 | | 8 |
+| 1 | 8 | 8 |
+| 2 | 11 | 8 |
 | 3 | | 8 |
 | 4 | | 8 |
 | **Total** | | **32** |
