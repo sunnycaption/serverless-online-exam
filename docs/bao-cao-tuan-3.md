@@ -45,7 +45,7 @@ Mỗi mức chạy 5 phút, dùng đề thi mới để không bị hết lượ
 ### 1.4. Cảnh báo CloudWatch và SNS
 
 - Alarm hoạt động thật trong lúc đo tải: `submissions-throttled`, `api-5xx` và `api-4xx` chuyển sang ALARM rồi tự về OK. CloudWatch ghi nhận đã gửi thông báo tới SNS topic `alerts` thành công (Hình 5).
-- Chưa có email nhận cảnh báo, xem mục 3.
+- Đã đăng ký và xác nhận email nhận cảnh báo của SNS topic. Em kích thử alarm `submissions-throttled` bằng lệnh `set-alarm-state` lúc 14:10:28 UTC và đã nhận được email ALARM (Hình 8). Lần đo tải diễn ra trước khi đăng ký email nên các cảnh báo lúc đó chỉ tới SNS topic.
 
 ### 1.5. Bảo mật: JWT và kiểm tra dữ liệu đầu vào
 
@@ -69,8 +69,7 @@ Mỗi mức chạy 5 phút, dùng đề thi mới để không bị hết lượ
 ## 3. NHỮNG VIỆC CHƯA LÀM ĐƯỢC TRONG TUẦN 3
 
 1. **Chưa loại bỏ hết lỗi 500 khi quá tải.** Vẫn còn lỗi 500 lúc Lambda khởi động nguội và ở mức 1.000 người dùng.
-2. **Chưa đăng ký email nhận cảnh báo SNS**, nên chưa có ảnh email.
-3. **Số Billing của ngày đo tải chưa đầy đủ**, cần xem lại sau 24 giờ.
+2. **Số Billing của ngày đo tải chưa đầy đủ**, cần xem lại sau 24 giờ.
 
 ## 4. KẾT QUẢ PHÂN TÍCH
 
@@ -100,9 +99,8 @@ Mỗi mức chạy 5 phút, dùng đề thi mới để không bị hết lượ
 ## 7. KẾ HOẠCH TUẦN 4
 
 1. Xử lý phần lỗi 500 còn lại: cho API trả mã báo "hệ thống bận, thử lại sau" và cho client tự thử lại, rồi đo lại.
-2. Đăng ký email SNS và chụp email cảnh báo.
-3. Cập nhật mô hình chi phí (thêm dashboard) và đối chiếu với Billing.
-4. Kiểm thử tổng thể, quay video demo, dọn tài nguyên và viết báo cáo cuối.
+2. Cập nhật mô hình chi phí (thêm dashboard) và đối chiếu với Billing.
+3. Kiểm thử tổng thể, quay video demo, dọn tài nguyên và viết báo cáo cuối.
 
 ## PHỤ LỤC — ẢNH MINH CHỨNG
 
@@ -119,3 +117,5 @@ Mỗi mức chạy 5 phút, dùng đề thi mới để không bị hết lượ
 ![Hình 6. Chi phí thật từ Cost Explorer và chi phí tính từ số đo](../evidence/week3/screenshots/06-billing-and-measured-cost.png)
 
 ![Hình 7. Hàng đợi chấm bài và DLQ đều về 0 sau khi đo tải](../evidence/week3/screenshots/07-queues-empty-after-sweep.png)
+
+![Hình 8. Email SNS đã được xác nhận và cảnh báo thử gửi thành công](../evidence/week3/screenshots/08-sns-email-confirmed.png)
