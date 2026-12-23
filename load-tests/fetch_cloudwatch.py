@@ -44,6 +44,8 @@ def build_queries():
                                  ("Duration", "Average")):
             queries.append(("%s_%s" % (short, label),
                             metric("AWS/Lambda", label, {"FunctionName": name}, statistic)))
+        queries.append(("%s_DurationTotal" % short,
+                        metric("AWS/Lambda", "Duration", {"FunctionName": name}, "Sum")))
         queries.append(("%s_DurationP95" % short,
                         metric("AWS/Lambda", "Duration", {"FunctionName": name}, "p95")))
     for label in ("Count", "4XXError", "5XXError"):
@@ -56,12 +58,26 @@ def build_queries():
                             metric("AWS/SQS", label, {"QueueName": name}, "Maximum")))
     queries.append(("q_sent", metric("AWS/SQS", "NumberOfMessagesSent",
                                      {"QueueName": "%s-%s-grading" % (PROJECT, STAGE)})))
+    # For the bill. A GSI is billed separately and is its own dimension.
+    for table, index in (("users", ""), ("exams", ""), ("questions", ""), ("submissions", ""),
+                         ("exams", "status-index"), ("submissions", "userExam-index"),
+                         ("submissions", "exam-index")):
+        dimensions = {"TableName": "%s-%s-%s" % (PROJECT, STAGE, table)}
+        if index:
+            dimensions["GlobalSecondaryIndexName"] = index
+        for short, label in (("rru", "ConsumedReadCapacityUnits"),
+                             ("wru", "ConsumedWriteCapacityUnits")):
+            queries.append(("ddb_%s_%s%s" % (short, table, "_" + index if index else ""),
+                            metric("AWS/DynamoDB", label, dimensions)))
     return queries
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--minutes", type=int, default=15)
+    parser.add_argument("--window-of", default="",
+                        help="Re-read the exact window of an earlier --output file, once "
+                             "late CloudWatch data points have arrived.")
     parser.add_argument("--period", type=int, default=60)
     parser.add_argument("--output", default="")
     parser.add_argument("--region", default=os.environ.get("AWS_REGION", "us-east-1"))
@@ -70,6 +86,11 @@ def main():
     client = boto3.client("cloudwatch", region_name=args.region)
     end = datetime.datetime.now(datetime.timezone.utc)
     start = end - datetime.timedelta(minutes=args.minutes)
+    if args.window_of:
+        with open(args.window_of, encoding="utf-8") as handle:
+            window = json.load(handle)["window"]
+        start, end = (datetime.datetime.fromisoformat(window[key]) for key in ("start", "end"))
+        args.minutes = round((end - start).total_seconds() / 60)
 
     collected = {}
     for label, spec in build_queries():
@@ -102,7 +123,7 @@ def main():
         }
 
     print("=" * 78)
-    print(" CloudWatch, last %d minutes, region %s" % (args.minutes, args.region))
+    print(" CloudWatch, %d minutes, region %s" % (args.minutes, args.region))
     print(" Window: %s to %s UTC" % (start.strftime("%H:%M:%S"), end.strftime("%H:%M:%S")))
     print("=" * 78)
 

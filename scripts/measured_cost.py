@@ -1,0 +1,63 @@
+#!/usr/bin/env python3
+"""Cost of real load test runs, from what CloudWatch measured.
+
+cost_model.py estimates from the source code. This prices the measured usage of
+each run instead, with the same unit prices, and scales the cost per submitted
+paper to larger cohorts. No AWS access needed, so anyone can re-check it.
+
+Usage: python3 scripts/measured_cost.py evidence/week3/load
+"""
+import glob
+import json
+import os
+import sys
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from cost_model import PRICE  # noqa: E402
+
+MEMORY_GB = {"sub": 256 / 1024, "grad": 256 / 1024}
+
+
+def run_cost(metrics):
+    def total(label):
+        return metrics[label]["sum"]
+
+    papers = total("q_sent")
+    return papers, {
+        "API Gateway": total("api_Count") * PRICE["apigw_request"],
+        "Lambda": sum(total(fn + "_Invocations") * PRICE["lambda_request"]
+                      + total(fn + "_DurationTotal") / 1000 * gb * PRICE["lambda_gb_second"]
+                      for fn, gb in MEMORY_GB.items()),
+        "DynamoDB": sum(entry["sum"] * PRICE["ddb_" + label.split("_")[1]]
+                        for label, entry in metrics.items() if label.startswith("ddb_")),
+        # Send per paper, receive and delete per batch of ten.
+        "SQS": papers * 1.2 * PRICE["sqs_request"],
+    }
+
+
+def main(directory):
+    runs = []
+    for path in glob.glob(os.path.join(directory, "*-cloudwatch.json")):
+        with open(path, encoding="utf-8") as handle:
+            papers, lines = run_cost(json.load(handle)["metrics"])
+        runs.append((int(os.path.basename(path).split("-")[0][1:]), papers, lines))
+    if not runs:
+        sys.exit("no *-cloudwatch.json in %s" % directory)
+    runs.sort(key=lambda run: run[0])
+    names = list(runs[0][2])
+    print("%-7s %-8s %s %-10s %s" % ("users", "papers", " ".join("%-12s" % n for n in names),
+                                     "total", "per paper"))
+    for users, papers, lines in runs:
+        cost = sum(lines.values())
+        print("%-7d %-8d %s $%-9.4f $%.6f" % (
+            users, papers, " ".join("$%-11.5f" % lines[n] for n in names), cost, cost / papers))
+    papers = sum(run[1] for run in runs)
+    cost = sum(sum(run[2].values()) for run in runs)
+    print("all     %-8d total $%.4f, $%.6f per paper" % (papers, cost, cost / papers))
+    print("\nAt that cost per paper (request charges only; 12 alarms add $1.20 a month):")
+    for students in (1000, 10000, 100000):
+        print("  %7d papers  $%.2f" % (students, students * cost / papers))
+
+
+if __name__ == "__main__":
+    main(sys.argv[1] if len(sys.argv) > 1 else "evidence/week3/load")
