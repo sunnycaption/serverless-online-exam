@@ -168,6 +168,25 @@ start_up() {
   echo "--- auth function, requests refused per hour because its instances were busy"
   auth_per_hour Throttles Sum
 }
+time_per_route() { # from the "ms" field of the function's own log lines, without the refused requests
+  local file window id
+  echo "route, requests, mean ms, p95 ms"
+  for file in evidence/week3/load/u*-cloudwatch.json "${OUT}"/u*-cloudwatch.json; do
+    window="$(python3 -c '
+import datetime, json, sys
+window = json.load(open(sys.argv[1]))["window"]
+for edge in ("start", "end"):
+    print("--%s-time %d" % (edge, datetime.datetime.fromisoformat(window[edge]).timestamp()))' "${file}")"
+    id="$(aws logs start-query --log-group-name "/aws/lambda/${STACK}-submissions" --region "${REGION}" \
+      ${window} --query-string 'filter msg = "request ok"
+        | stats count(*), avg(ms), pct(ms, 95) by route | sort route' --query queryId --output text)" || return
+    sleep 5
+    echo "--- $(basename "${file}" -cloudwatch.json)"
+    aws logs get-query-results --query-id "${id}" --region "${REGION}" \
+      --query 'results[*][*].value' --output text
+  done
+}
+step_routes() { run 21-time-per-route time_per_route; }
 alarms() {
   local kind
   for kind in StateUpdate Action; do
@@ -208,6 +227,7 @@ step_wrapup() {
   run 17-alarms alarms || bad=1
   run 18-queues queues || bad=1
   run 19-billing billing || bad=1
+  step_routes || bad=1
   return "${bad}"
 }
 
