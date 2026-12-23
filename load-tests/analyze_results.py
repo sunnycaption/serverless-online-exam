@@ -41,6 +41,14 @@ def number(row, *names, default=0.0):
     return default
 
 
+def run_name(prefix):
+    """(users, "users label") from a file name such as u200-cold-20261224T130000Z."""
+    match = re.match(r"u(\d+)(?:-([a-z]+))?-", os.path.basename(prefix))
+    if not match:
+        return 0, os.path.basename(prefix)
+    return int(match.group(1)), " ".join(part for part in match.groups() if part)
+
+
 def analyse_run(prefix):
     stats = read_csv(prefix + "_stats.csv")
     history = read_csv(prefix + "_stats_history.csv")
@@ -51,28 +59,32 @@ def analyse_run(prefix):
     aggregated = next((r for r in stats if r.get("Name") in ("Aggregated", "Total")), None)
     endpoints = [r for r in stats if r is not aggregated]
 
-    match = re.search(r"u(\d+)-", os.path.basename(prefix))
-    users = int(match.group(1)) if match else 0
+    users, name = run_name(prefix)
 
     # Locust records 429s as successes here, because the locustfile calls
     # response.success() on them. The throttle count therefore has to come from
     # the run log, where the summary block prints it.
-    throttled_start = throttled_submit = 0
+    text = ""
     log_path = prefix + ".log"
     if os.path.exists(log_path):
         text = open(log_path, encoding="utf-8", errors="replace").read()
-        for label, pattern in (("start", r"throttled on /start\s+(\d+)"),
-                               ("submit", r"throttled on /submit\s+(\d+)")):
-            found = re.search(pattern, text)
-            if found:
-                if label == "start":
-                    throttled_start = int(found.group(1))
-                else:
-                    throttled_submit = int(found.group(1))
+
+    def logged(line):
+        found = re.search(re.escape(line) + r"\s+(\d+)", text)
+        return int(found.group(1)) if found else 0
+
+    lambda_full = logged("refused by a full Lambda")
+
+    # What AWS counted in the same window; absent when the run was not on AWS.
+    server = {}
+    if os.path.exists(prefix + "-cloudwatch.json"):
+        with open(prefix + "-cloudwatch.json", encoding="utf-8") as handle:
+            server = json.load(handle)["metrics"]
 
     total_requests = number(aggregated, "Request Count", "# requests")
     total_failures = number(aggregated, "Failure Count", "# failures")
-    throttled = throttled_start + throttled_submit
+    throttled = lambda_full + sum(
+        logged("throttled on /" + route) for route in ("start", "submit", "results"))
 
     # When throttling started: the first history row with a non-zero throttle
     # count is not available, so use the point where throughput stopped rising.
@@ -88,6 +100,7 @@ def analyse_run(prefix):
     return {
         "prefix": os.path.basename(prefix),
         "users": users,
+        "name": name,
         "requests": int(total_requests),
         "failures": int(total_failures),
         "throttled": throttled,
@@ -112,6 +125,12 @@ def analyse_run(prefix):
             for row in endpoints
         ],
         "distinctFailures": len(failures),
+        "http500": sum(int(row["Occurrences"]) for row in failures
+                       if "returned 500" in row["Error"]),
+        "lambdaFull": lambda_full,
+        "lambdaThrottles": int(server["sub_Throttles"]["sum"]) if server else None,
+        "api5xx": int(server["api_5XXError"]["sum"]) if server else None,
+        "peakLambdas": (server.get("account_ConcurrentExecutions") or {}).get("max"),
     }
 
 
@@ -143,8 +162,8 @@ def main():
               "p50 ms | p95 ms | p99 ms | Failures |")
         print("|---|---|---|---|---|---|---|---|---|")
         for run in runs:
-            print("| %d | %d | %.2f | %d | %.2f%% | %d | %d | %d | %.2f%% |"
-                  % (run["users"], run["requests"], run["rps"], run["throttled"],
+            print("| %s | %d | %.2f | %d | %.2f%% | %d | %d | %d | %.2f%% |"
+                  % (run["name"], run["requests"], run["rps"], run["throttled"],
                      run["throttlePercent"], run["median"], run["p95"], run["p99"],
                      run["failurePercent"]))
         return 0
@@ -158,9 +177,20 @@ def main():
     print("  " + "-" * 96)
     for run in runs:
         print("  " + "".join("%-11s" % value for value in (
-            run["users"], run["requests"], run["rps"], run["peakRps"], run["throttled"],
+            run["name"], run["requests"], run["rps"], run["peakRps"], run["throttled"],
             run["throttlePercent"], run["median"], run["p95"], run["p99"],
             run["failurePercent"])))
+
+    print("\nClient against AWS. Every request Lambda refused must show up at the client,")
+    print("as a 500 or as a 429 SERVER_BUSY:")
+    print("  " + "".join("%-16s" % column for column in (
+        "users", "HTTP 500", "429, full", "429, route", "Lambda refused", "API 5XX", "agree")))
+    for run in runs:
+        agree = run["http500"] + run["lambdaFull"] == run["lambdaThrottles"]
+        print("  " + "".join("%-16s" % value for value in (
+            run["name"], run["http500"], run["lambdaFull"],
+            run["throttled"] - run["lambdaFull"], run["lambdaThrottles"], run["api5xx"],
+            "yes" if agree else "NO")))
 
     print("\nPer-endpoint detail:")
     for run in runs:

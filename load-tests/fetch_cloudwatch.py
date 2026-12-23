@@ -48,6 +48,9 @@ def build_queries():
                         metric("AWS/Lambda", "Duration", {"FunctionName": name}, "Sum")))
         queries.append(("%s_DurationP95" % short,
                         metric("AWS/Lambda", "Duration", {"FunctionName": name}, "p95")))
+    # No dimensions means every function in the account: what the lab's limit counts.
+    queries.append(("account_ConcurrentExecutions",
+                    metric("AWS/Lambda", "ConcurrentExecutions", {}, "Maximum")))
     for label in ("Count", "4XXError", "5XXError"):
         queries.append(("api_%s" % label, metric("AWS/ApiGateway", label, api_dimensions, "Sum")))
     queries.append(("api_Latency", metric("AWS/ApiGateway", "Latency", api_dimensions, "p95")))
@@ -72,9 +75,19 @@ def build_queries():
     return queries
 
 
+def memory_sizes(region):
+    """The size in force now, stored with the run so that it is priced correctly later."""
+    client = boto3.client("lambda", region_name=region)
+    return {short: client.get_function_configuration(
+                FunctionName="%s-%s-%s" % (PROJECT, STAGE, name))["MemorySize"]
+            for short, name in (("sub", "submissions"), ("grad", "grading"))}
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--minutes", type=int, default=15)
+    parser.add_argument("--since", type=int, default=0,
+                        help="Start of the window in epoch seconds, instead of --minutes.")
     parser.add_argument("--window-of", default="",
                         help="Re-read the exact window of an earlier --output file, once "
                              "late CloudWatch data points have arrived.")
@@ -86,11 +99,17 @@ def main():
     client = boto3.client("cloudwatch", region_name=args.region)
     end = datetime.datetime.now(datetime.timezone.utc)
     start = end - datetime.timedelta(minutes=args.minutes)
+    if args.since:
+        start = datetime.datetime.fromtimestamp(args.since, datetime.timezone.utc)
     if args.window_of:
         with open(args.window_of, encoding="utf-8") as handle:
-            window = json.load(handle)["window"]
-        start, end = (datetime.datetime.fromisoformat(window[key]) for key in ("start", "end"))
-        args.minutes = round((end - start).total_seconds() / 60)
+            earlier = json.load(handle)
+        start, end = (datetime.datetime.fromisoformat(earlier["window"][key])
+                      for key in ("start", "end"))
+        memory = earlier.get("memoryMb")  # today's size may differ from that run's
+    else:
+        memory = memory_sizes(args.region)
+    args.minutes = round((end - start).total_seconds() / 60)
 
     collected = {}
     for label, spec in build_queries():
@@ -134,7 +153,10 @@ def main():
         else:
             print("  %-40s %s%s" % (title, entry.get(field, 0), unit))
 
-    print("\n Submissions function (reserved concurrency 10)")
+    print("\n All Lambda functions together (the lab allows 10)")
+    show("account_ConcurrentExecutions", "peak concurrent executions", "max")
+
+    print("\n Submissions function")
     show("sub_Invocations", "invocations")
     show("sub_Throttles", "THROTTLES")
     show("sub_Errors", "errors")
@@ -167,9 +189,10 @@ def main():
 
     if args.output:
         with open(args.output, "w", encoding="utf-8") as handle:
-            json.dump({"region": args.region,
-                       "window": {"start": start.isoformat(), "end": end.isoformat()},
-                       "metrics": collected}, handle, indent=2)
+            json.dump(dict({"region": args.region,
+                            "window": {"start": start.isoformat(), "end": end.isoformat()},
+                            "metrics": collected},
+                           **({"memoryMb": memory} if memory else {})), handle, indent=2)
         print("\n Wrote %s" % args.output)
     return 0
 

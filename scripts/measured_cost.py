@@ -13,12 +13,17 @@ import os
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(1, os.path.join(sys.path[0], "..", "load-tests"))
+from analyze_results import run_name  # noqa: E402
 from cost_model import PRICE  # noqa: E402
 
-MEMORY_GB = {"sub": 256 / 1024, "grad": 256 / 1024}
+# Runs before 2026-12-24 did not record the memory size; both functions had 256 MB.
+MEMORY_MB = {"sub": 256, "grad": 256}
 
 
-def run_cost(metrics):
+def run_cost(data):
+    metrics = data["metrics"]
+
     def total(label):
         return metrics[label]["sum"]
 
@@ -26,8 +31,8 @@ def run_cost(metrics):
     return papers, {
         "API Gateway": total("api_Count") * PRICE["apigw_request"],
         "Lambda": sum(total(fn + "_Invocations") * PRICE["lambda_request"]
-                      + total(fn + "_DurationTotal") / 1000 * gb * PRICE["lambda_gb_second"]
-                      for fn, gb in MEMORY_GB.items()),
+                      + total(fn + "_DurationTotal") / 1000 * mb / 1024 * PRICE["lambda_gb_second"]
+                      for fn, mb in data.get("memoryMb", MEMORY_MB).items()),
         "DynamoDB": sum(entry["sum"] * PRICE["ddb_" + label.split("_")[1]]
                         for label, entry in metrics.items() if label.startswith("ddb_")),
         # Send per paper, receive and delete per batch of ten.
@@ -39,21 +44,21 @@ def main(directory):
     runs = []
     for path in glob.glob(os.path.join(directory, "*-cloudwatch.json")):
         with open(path, encoding="utf-8") as handle:
-            papers, lines = run_cost(json.load(handle)["metrics"])
-        runs.append((int(os.path.basename(path).split("-")[0][1:]), papers, lines))
+            papers, lines = run_cost(json.load(handle))
+        runs.append((run_name(path), papers, lines))
     if not runs:
         sys.exit("no *-cloudwatch.json in %s" % directory)
     runs.sort(key=lambda run: run[0])
     names = list(runs[0][2])
-    print("%-7s %-8s %s %-10s %s" % ("users", "papers", " ".join("%-12s" % n for n in names),
+    print("%-10s %-8s %s %-10s %s" % ("users", "papers", " ".join("%-12s" % n for n in names),
                                      "total", "per paper"))
-    for users, papers, lines in runs:
+    for (_, name), papers, lines in runs:
         cost = sum(lines.values())
-        print("%-7d %-8d %s $%-9.4f $%.6f" % (
-            users, papers, " ".join("$%-11.5f" % lines[n] for n in names), cost, cost / papers))
+        print("%-10s %-8d %s $%-9.4f $%.6f" % (
+            name, papers, " ".join("$%-11.5f" % lines[n] for n in names), cost, cost / papers))
     papers = sum(run[1] for run in runs)
     cost = sum(sum(run[2].values()) for run in runs)
-    print("all     %-8d total $%.4f, $%.6f per paper" % (papers, cost, cost / papers))
+    print("all        %-8d total $%.4f, $%.6f per paper" % (papers, cost, cost / papers))
     print("\nAt that cost per paper (request charges only; 12 alarms and the dashboard add $4.20 a month):")
     for students in (1000, 10000, 100000):
         print("  %7d papers  $%.2f" % (students, students * cost / papers))

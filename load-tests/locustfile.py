@@ -32,6 +32,7 @@ Run headless:
 Run with the web UI:
     locust -f load-tests/locustfile.py --host "$API_BASE_URL"
 """
+import datetime
 import itertools
 import json
 import os
@@ -47,7 +48,8 @@ _token_cycle = None
 _token_lock = threading.Lock()
 _seed = {}
 # Counters reported in the summary at the end of the run.
-_stats = {"throttled_start": 0, "throttled_submit": 0, "throttled_results": 0, "attempt_limit": 0, "submitted": 0,
+_stats = {"throttled_start": 0, "throttled_submit": 0, "throttled_results": 0, "lambda_full": 0,
+          "submit_retried": 0, "papers_lost": 0, "attempt_limit": 0, "submitted": 0,
           "graded": 0, "grading_timeout": 0, "started": 0}
 _stats_lock = threading.Lock()
 _grading_latencies = []
@@ -56,6 +58,19 @@ _grading_latencies = []
 def bump(name, amount=1):
     with _stats_lock:
         _stats[name] = _stats.get(name, 0) + amount
+
+
+def count_refusal(response, route_counter):
+    """A 429 comes from the route limit, or from Lambda having no free instance."""
+    bump("lambda_full" if "SERVER_BUSY" in response.text else route_counter)
+
+
+def grading_seconds(result):
+    """Submitted to graded, both stamped by the server (to the second)."""
+    submitted, graded = (
+        datetime.datetime.fromisoformat(result[key].replace("Z", "+00:00"))
+        for key in ("submittedAt", "gradedAt"))
+    return (graded - submitted).total_seconds()
 
 
 def load_seed():
@@ -91,7 +106,7 @@ def on_stop(environment, **kwargs):
     """Print the numbers the report needs, including the throttle rate."""
     total_requests = environment.stats.total.num_requests
     throttled = (_stats["throttled_start"] + _stats["throttled_submit"]
-                 + _stats["throttled_results"])
+                 + _stats["throttled_results"] + _stats["lambda_full"])
     print("\n" + "=" * 68)
     print(" Load test summary")
     print("=" * 68)
@@ -100,6 +115,9 @@ def on_stop(environment, **kwargs):
     print("  throttled on /start       %d" % _stats["throttled_start"])
     print("  throttled on /submit      %d" % _stats["throttled_submit"])
     print("  throttled on /results     %d" % _stats["throttled_results"])
+    print("  refused by a full Lambda  %d" % _stats["lambda_full"])
+    print("  submits sent again        %d" % _stats["submit_retried"])
+    print("  papers lost               %d" % _stats["papers_lost"])
     print("  attempt limit (not load)  %d" % _stats["attempt_limit"])
     print("  total requests            %d" % total_requests)
     if total_requests:
@@ -108,9 +126,9 @@ def on_stop(environment, **kwargs):
     print("  grading poll timeouts     %d" % _stats["grading_timeout"])
     if _grading_latencies:
         ordered = sorted(_grading_latencies)
-        print("  grading latency p50       %.1fs" % ordered[len(ordered) // 2])
-        print("  grading latency p95       %.1fs" % ordered[int(len(ordered) * 0.95)])
-        print("  grading latency max       %.1fs" % ordered[-1])
+        print("  submitted to graded p50   %.0fs" % ordered[len(ordered) // 2])
+        print("  submitted to graded p95   %.0fs" % ordered[int(len(ordered) * 0.95)])
+        print("  submitted to graded max   %.0fs" % ordered[-1])
     print("=" * 68)
     print("  A 429 is the concurrency cap working as configured, not a defect.")
     print("  Cross-check against CloudWatch: Lambda Throttles for the")
@@ -146,7 +164,7 @@ class SitExam(SequentialTaskSet):
                 response.success()
                 self.interrupt(reschedule=False)
             elif response.status_code == 429:
-                bump("throttled_start")
+                count_refusal(response, "throttled_start")
                 # Counted as a success so that the failure column stays
                 # meaningful; the throttle rate is reported separately.
                 response.success()
@@ -187,26 +205,32 @@ class SitExam(SequentialTaskSet):
         for question in self.questions:
             if random.random() < 0.92:
                 answers[question["questionId"]] = random.randrange(len(question["options"]))
-        with self.client.post(
-            "/exams/%s/submit" % self.exam_id,
-            json={"answers": answers}, headers=self.headers,
-            name="POST /exams/{id}/submit", catch_response=True,
-        ) as response:
-            if response.status_code == 429:
-                bump("throttled_submit")
-                response.success()
-                self.interrupt(reschedule=False)
-            elif response.status_code == 202:
-                bump("submitted")
-                self.submitted_at = time.time()
-                response.success()
-            elif response.status_code == 409:
-                response.success()  # already submitted
-                self.interrupt(reschedule=False)
-            else:
-                response.failure("submit returned %s: %s"
-                                 % (response.status_code, response.text[:120]))
-                self.interrupt(reschedule=False)
+        # A 429 means nothing was executed, so a client keeps the paper and sends it
+        # again. That is the point of answering 429 instead of 500.
+        for attempt in range(1, 7):
+            with self.client.post(
+                "/exams/%s/submit" % self.exam_id,
+                json={"answers": answers}, headers=self.headers,
+                name="POST /exams/{id}/submit", catch_response=True,
+            ) as response:
+                if response.status_code == 429:
+                    count_refusal(response, "throttled_submit")
+                    response.success()
+                elif response.status_code == 202:
+                    bump("submitted")
+                    response.success()
+                    return
+                elif response.status_code == 409:
+                    response.success()  # already submitted
+                    self.interrupt(reschedule=False)
+                else:
+                    response.failure("submit returned %s: %s"
+                                     % (response.status_code, response.text[:120]))
+                    self.interrupt(reschedule=False)
+            bump("submit_retried")
+            time.sleep(attempt * random.uniform(1, 3))
+        bump("papers_lost")
+        self.interrupt(reschedule=False)
 
     @task
     def wait_for_the_grade(self):
@@ -227,14 +251,15 @@ class SitExam(SequentialTaskSet):
                 headers=self.headers, name="GET /results/{id}", catch_response=True,
             ) as response:
                 if response.status_code == 429:
-                    bump("throttled_results")
+                    count_refusal(response, "throttled_results")
                     response.success()
                 elif response.status_code == 200:
                     response.success()
-                    if response.json().get("status") == "graded":
+                    result = response.json()
+                    if result.get("status") == "graded":
                         bump("graded")
                         with _stats_lock:
-                            _grading_latencies.append(time.time() - getattr(self, "submitted_at", time.time()))
+                            _grading_latencies.append(grading_seconds(result))
                         return
                 else:
                     response.failure("results returned %s" % response.status_code)

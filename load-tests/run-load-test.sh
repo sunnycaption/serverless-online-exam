@@ -9,6 +9,7 @@
 #   bash load-tests/run-load-test.sh                 # one run at USERS
 #   USERS=500 RUN_TIME=5m bash load-tests/run-load-test.sh
 #   SWEEP=1 bash load-tests/run-load-test.sh         # 200, 500 and 1000 in sequence
+#   WARM=1 LABEL=warm bash load-tests/run-load-test.sh   # start every instance first
 #
 # COST WARNING: a sweep sends on the order of tens of thousands of requests.
 # Read docs/cost-estimation.md and get agreement before running the 1,000-user
@@ -22,6 +23,8 @@ USERS="${USERS:-200}"
 SPAWN_RATE="${SPAWN_RATE:-20}"
 RUN_TIME="${RUN_TIME:-5m}"
 SWEEP="${SWEEP:-0}"
+WARM="${WARM:-0}"
+LABEL="${LABEL:-}"
 
 [[ -n "${BASE_URL}" ]] || { echo "ERROR: set API_BASE_URL first." >&2; exit 1; }
 command -v locust >/dev/null 2>&1 || { echo "ERROR: locust not installed. pip install -r requirements-dev.txt" >&2; exit 1; }
@@ -31,9 +34,16 @@ mkdir -p "${RESULTS}"
 
 one_run() {
   local users="$1" spawn="$2" duration="$3"
+  if [[ "${WARM}" == "1" ]]; then
+    echo "Warming up: 40 requests, 20 at a time, so that every instance is started."
+    seq 40 | xargs -P 20 -I{} curl -s -o /dev/null -X POST "${BASE_URL}/exams/warm/start"
+  fi
+  # CloudWatch counts whole minutes: begin on one, so that seeding and warm-up
+  # traffic stays out of this run's figures.
+  sleep $(( 60 - 10#$(date +%S) ))
   local started; started="$(date +%s)"
   local stamp; stamp="$(date -u '+%Y%m%dT%H%M%SZ')"
-  local prefix="${RESULTS}/u${users}-${stamp}"
+  local prefix="${RESULTS}/u${users}${LABEL:+-${LABEL}}-${stamp}"
 
   echo
   echo "=============================================================="
@@ -67,11 +77,9 @@ one_run() {
   sleep 120
 
   if command -v aws >/dev/null 2>&1; then
-    # Only this run: a fixed 15 minutes would add the previous sweep step.
-    local minutes=$(( ($(date +%s) - started) / 60 + 1 ))
     echo
-    echo "--- CloudWatch cross-check (last ${minutes} minutes) ---"
-    python3 "${ROOT}/load-tests/fetch_cloudwatch.py" --minutes "${minutes}" \
+    echo "--- CloudWatch cross-check, this run only ---"
+    python3 "${ROOT}/load-tests/fetch_cloudwatch.py" --since "${started}" \
       --output "${prefix}-cloudwatch.json" || echo "(CloudWatch fetch skipped)"
   fi
 }
