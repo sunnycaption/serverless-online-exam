@@ -56,7 +56,10 @@ def build(source, out):
         heading = re.match(r"(#+) (.+)", line)
         bullet = re.match(r"( *)- (.+)", line)
         if image:
-            doc.add_picture(str(source.parent / image.group(2)), width=Cm(17))
+            picture = doc.add_picture(str(source.parent / image.group(2)), width=Cm(17))
+            if picture.height > Cm(14):  # phone screenshots: keep them on one page
+                picture.width, picture.height = int(picture.width * Cm(14) / picture.height), Cm(14)
+            doc.paragraphs[-1].alignment = WD_ALIGN_PARAGRAPH.CENTER
             doc.paragraphs[-1].paragraph_format.keep_with_next = True
             caption = doc.add_paragraph()
             caption.alignment = WD_ALIGN_PARAGRAPH.CENTER

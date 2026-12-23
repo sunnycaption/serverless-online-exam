@@ -45,7 +45,7 @@ Mỗi mức chạy 5 phút, dùng đề thi mới để không bị hết lượ
 ### 1.4. Cảnh báo CloudWatch và SNS
 
 - Alarm hoạt động thật trong lúc đo tải: `submissions-throttled`, `api-5xx` và `api-4xx` chuyển sang ALARM rồi tự về OK. CloudWatch ghi nhận đã gửi thông báo tới SNS topic `alerts` thành công (Hình 5).
-- Đã đăng ký và xác nhận email nhận cảnh báo của SNS topic. Em kích thử alarm `submissions-throttled` bằng lệnh `set-alarm-state` lúc 14:10:28 UTC và đã nhận được email ALARM (Hình 8). Lần đo tải diễn ra trước khi đăng ký email nên các cảnh báo lúc đó chỉ tới SNS topic.
+- Đã đăng ký và xác nhận email nhận cảnh báo của SNS topic. Em kích thử alarm `submissions-throttled` bằng lệnh `set-alarm-state` lúc 14:10:28 UTC (Hình 8). Email cảnh báo đã tới hộp thư; Hình 9 là thư báo alarm trở lại trạng thái OK lúc 14:11:09 UTC. Lần đo tải diễn ra trước khi đăng ký email nên các cảnh báo lúc đó chỉ tới SNS topic.
 
 ### 1.5. Bảo mật: JWT và kiểm tra dữ liệu đầu vào
 
@@ -119,3 +119,5 @@ Mỗi mức chạy 5 phút, dùng đề thi mới để không bị hết lượ
 ![Hình 7. Hàng đợi chấm bài và DLQ đều về 0 sau khi đo tải](../evidence/week3/screenshots/07-queues-empty-after-sweep.png)
 
 ![Hình 8. Email SNS đã được xác nhận và cảnh báo thử gửi thành công](../evidence/week3/screenshots/08-sns-email-confirmed.png)
+
+![Hình 9. Email SNS nhận được trên điện thoại: alarm submissions-throttled trở lại trạng thái OK](../evidence/week3/screenshots/09-email-alarm-ok.png)
