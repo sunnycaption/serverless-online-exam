@@ -196,7 +196,7 @@ def test_csv_export(admin, published_exam):
 
 
 def test_throttling_returns_429_under_a_burst():
-    """120 requests in parallel to POST /exams/{id}/start. The method throttle is
+    """120 requests in parallel to POST /exams/{id}/start. The stage throttle is
     40 req/s with burst 40, so API Gateway must answer 429 itself for the
     excess. Requests it lets through reach Lambda and get 401 (no token). A 500
     would mean the Lambda reserve was hit first, which is the failure this
