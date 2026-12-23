@@ -97,6 +97,22 @@ def test_grading_never_pulls_more_batches_than_it_has_instances():
     assert template["Parameters"]["GradingReservedConcurrency"]["Default"] >= 2
 
 
+def test_grading_keeps_up_with_the_submit_route():
+    """Otherwise the queue grows for as long as students hand in papers. On 2026-12-23 it
+    did, at 1,000 users: 2 instances, 10 papers at a time (evidence/week3/after/slow-grading)."""
+    template = load_template()
+    mapping = template["Resources"]["GradingEventSourceMapping"]["Properties"]
+    memory = template["Resources"]["GradingFunction"]["Properties"]["MemorySize"]
+    submit = next(entry for entry in template["Resources"]["ApiStage"]["Properties"]["MethodSettings"]
+                  if entry["ResourcePath"] == "/~1exams~1{examId}~1submit")
+    between_batches = 0.9  # seconds an instance waits for its next batch, queue full
+    paper = {256: 0.093, 1024: 0.03}[memory]  # seconds, measured; 1,024 MB still an estimate
+    batch = mapping["BatchSize"]
+    instances = template["Parameters"]["GradingReservedConcurrency"]["Default"]
+    papers_per_second = instances * batch / (between_batches + batch * paper)
+    assert papers_per_second >= submit["ThrottlingRateLimit"]
+
+
 def test_route_limits_stay_below_what_the_exam_function_can_serve():
     template = load_template()
     instances = template["Parameters"]["SubmissionsReservedConcurrency"]["Default"]

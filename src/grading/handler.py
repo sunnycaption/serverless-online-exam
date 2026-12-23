@@ -9,8 +9,8 @@ Reliability design:
     acknowledged as success rather than retried forever.
   * Partial batch failure. The event source mapping runs with
     ReportBatchItemFailures, and this function returns batchItemFailures, so
-    one poison message in a batch of ten does not force the other nine to be
-    redelivered and regraded.
+    one poison message in a batch does not force the others to be redelivered
+    and regraded.
   * Dead letter queue. After maxReceiveCount=3 the message moves to the DLQ,
     which has a CloudWatch alarm on it wired to SNS.
   * Permanent vs transient failure. A malformed message can never succeed, so

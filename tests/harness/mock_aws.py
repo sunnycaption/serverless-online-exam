@@ -229,7 +229,7 @@ def main():
             out("00000000-0000-0000-0000-000000000000")
             return 0
         out(json.dumps({"EventSourceMappings": [
-            {"State": "Enabled", "BatchSize": 10, "MaximumBatchingWindowInSeconds": 5,
+            {"State": "Enabled", "BatchSize": 100, "MaximumBatchingWindowInSeconds": 1,
              "FunctionResponseTypes": ["ReportBatchItemFailures"]}]}))
         return 0
 

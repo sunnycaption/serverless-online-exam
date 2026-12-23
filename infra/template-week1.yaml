@@ -597,7 +597,8 @@ Resources:
       Code:
         S3Bucket: !Ref CodeBucket
         S3Key: !Ref CodeKeyGrading
-      MemorySize: 256
+      # At 256 MB a paper took 93 ms, more than 2 instances can afford at 1,000 users.
+      MemorySize: 1024
       # Must stay well under the queue's 180 s visibility timeout.
       Timeout: 30
       ReservedConcurrentExecutions: !Ref GradingReservedConcurrency
@@ -654,8 +655,10 @@ Resources:
     Properties:
       EventSourceArn: !GetAtt GradingQueue.Arn
       FunctionName: !GetAtt GradingFunction.Arn
-      BatchSize: 10
-      MaximumBatchingWindowInSeconds: 5
+      # An instance waits about 0.9 s for its next batch, however full the queue is.
+      # With 10 papers a batch the queue grew at 1,000 users (measured 2026-12-23).
+      BatchSize: 100
+      MaximumBatchingWindowInSeconds: 1
       FunctionResponseTypes:
         - ReportBatchItemFailures
       # Same as the grading function's instances. Without it SQS starts with more
