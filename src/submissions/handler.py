@@ -1,7 +1,7 @@
 """Submission function: start an attempt, submit answers, read a result.
 
-This is the function the load test drives, so it is the one whose reserved
-concurrency is capped at 10 and whose throttling is measured.
+This is the function the load test drives, so it gets half of the 10 instances
+the lab allows, and its throttling is what is measured.
 
 Three correctness properties are enforced here:
 

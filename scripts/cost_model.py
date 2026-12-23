@@ -45,6 +45,7 @@ PRICE = {
     "cw_logs_ingest_gb": 0.50,
     "cw_logs_storage_gb_month": 0.03,
     "cw_alarm_month": 0.10,
+    "cw_dashboard_month": 3.00,
 }
 
 # Perpetual free tiers (not the 12-month new-account ones).
@@ -56,6 +57,7 @@ FREE_TIER = {
     "sns_emails": 1_000,
     "cw_logs_ingest_gb": 5.0,
     "cw_alarms": 10,
+    "cw_dashboards": 3,
     # Note: API Gateway's 1 million free REST calls apply only for the first
     # 12 months, and DynamoDB's free tier covers PROVISIONED capacity, not
     # on-demand request units. Neither is treated as perpetual here.
@@ -71,19 +73,19 @@ ATTEMPT = {
     # invocation. The event source mapping uses BatchSize 10, so ten
     # submissions share one worker invocation.
     "lambda_invocations": 6 + 0.1,
-    # GB-seconds, from MemorySize x duration per function.
-    #   login   512 MB x 0.160 s  (PBKDF2 210k measured at ~111 ms at 512 MB,
-    #                              plus two strongly consistent GetItems)
-    #   start   256 MB x 0.110 s
-    #   submit  256 MB x 0.090 s
-    #   results 256 MB x 0.040 s x 3
-    #   grading 256 MB x 0.400 s x 0.1  (one batch of 10)
+    # GB-seconds: memory x mean duration, both as measured on 2026-12-23
+    # (evidence/week3/load). Auth and submissions have more memory since then.
+    #   login   512 MB x 0.388 s
+    #   start   256 MB x 0.106 s
+    #   submit  256 MB x 0.086 s
+    #   results 256 MB x 0.031 s x 3
+    #   grading 256 MB x 0.937 s x 0.1  (one batch of 10)
     "lambda_gb_seconds": (
-        (512 / 1024) * 0.160
-        + (256 / 1024) * 0.110
-        + (256 / 1024) * 0.090
-        + (256 / 1024) * 0.040 * 3
-        + (256 / 1024) * 0.400 * 0.1
+        (512 / 1024) * 0.388
+        + (256 / 1024) * 0.106
+        + (256 / 1024) * 0.086
+        + (256 / 1024) * 0.031 * 3
+        + (256 / 1024) * 0.937 * 0.1
     ),
     # DynamoDB read request units.
     #   auth_guard GetItem on every authenticated request      5
@@ -115,13 +117,17 @@ ATTEMPT = {
 }
 
 
-def cost_for(attempts, free_tier=False, alarms=12, exports=4, stored_gb=0.2,
+# Pass as **NO_FIXED to get the cost of the traffic alone.
+NO_FIXED = {"alarms": 0, "dashboards": 0, "exports": 0, "stored_gb": 0, "alarm_emails": 0,
+            "s3_stored_gb": 0}
+
+
+def cost_for(attempts, free_tier=False, alarms=12, dashboards=1, exports=4, stored_gb=0.2,
              alarm_emails=20, s3_stored_gb=0.01):
     """Cost in USD for a given number of exam attempts in one month.
 
-    alarms, exports, stored_gb and alarm_emails are FIXED monthly costs, not
-    per-attempt ones. Pass them as zero to get the marginal cost of traffic
-    alone. Leaving alarm_emails at its default while asking for the cost of a
+    alarms, dashboards, exports, stored_gb and alarm_emails are FIXED monthly costs, not
+    per-attempt ones. Leaving alarm_emails at its default while asking for the cost of a
     single attempt is what made an earlier version of this model report a
     per-attempt figure 16 times too high.
     """
@@ -132,6 +138,7 @@ def cost_for(attempts, free_tier=False, alarms=12, exports=4, stored_gb=0.2,
     sqs_requests = units["sqs_requests"]
     logs_gb = units["cw_logs_gb"]
     billable_alarms = alarms
+    billable_dashboards = dashboards
     sns_emails = alarm_emails  # fixed: a few alarm notifications per month
 
     if free_tier:
@@ -140,6 +147,7 @@ def cost_for(attempts, free_tier=False, alarms=12, exports=4, stored_gb=0.2,
         sqs_requests = max(0, sqs_requests - FREE_TIER["sqs_requests"])
         logs_gb = max(0, logs_gb - FREE_TIER["cw_logs_ingest_gb"])
         billable_alarms = max(0, alarms - FREE_TIER["cw_alarms"])
+        billable_dashboards = max(0, dashboards - FREE_TIER["cw_dashboards"])
         sns_emails = max(0, sns_emails - FREE_TIER["sns_emails"])
 
     lines = {
@@ -157,6 +165,7 @@ def cost_for(attempts, free_tier=False, alarms=12, exports=4, stored_gb=0.2,
         "CloudWatch Logs": logs_gb * PRICE["cw_logs_ingest_gb"]
                            + logs_gb * PRICE["cw_logs_storage_gb_month"],
         "CloudWatch alarms": billable_alarms * PRICE["cw_alarm_month"],
+        "CloudWatch dashboard": billable_dashboards * PRICE["cw_dashboard_month"],
     }
     return lines, units
 
@@ -169,8 +178,7 @@ def load_test_cost(users, requests_per_user=5, runs=1):
     runs the other way.
     """
     attempts = users * runs * requests_per_user / ATTEMPT["apigw_requests"]
-    lines, _ = cost_for(attempts, free_tier=False, alarms=0, exports=0, stored_gb=0,
-                        alarm_emails=0, s3_stored_gb=0)
+    lines, _ = cost_for(attempts, **NO_FIXED)
     return sum(lines.values()), lines
 
 
@@ -220,8 +228,7 @@ def main():
     print(table(rows, ["Resource", "Per attempt"], md))
 
     # Every fixed cost zeroed, so this really is the marginal cost of one attempt.
-    per_attempt_lines, _ = cost_for(1, free_tier=False, alarms=0, exports=0, stored_gb=0,
-                                    alarm_emails=0, s3_stored_gb=0)
+    per_attempt_lines, _ = cost_for(1, **NO_FIXED)
     total_per_attempt = sum(per_attempt_lines.values())
     print("\nCost of one attempt, before any free tier: **$%.6f** (about %.3f US cents)."
           % (total_per_attempt, total_per_attempt * 100) if md else
@@ -229,20 +236,20 @@ def main():
           % (total_per_attempt, total_per_attempt * 100))
 
     # 2. scale table
-    print("\n## Monthly cost by cohort size\n" if md else "\n\nMonthly cost by cohort size (one attempt each, 12 alarms, 4 CSV exports):")
+    print("\n## Monthly cost by cohort size\n" if md else "\n\nMonthly cost by cohort size (one attempt each, 12 alarms, 1 dashboard, 4 CSV exports):")
     headers = ["Students", "No free tier", "With free tier", "Usage only",
                "Marginal per student"]
     rows = []
-    fixed, _ = cost_for(0, alarms=12, exports=0, stored_gb=0.2, alarm_emails=20)
+    fixed, _ = cost_for(0, exports=0)
     fixed_total = sum(fixed.values())
-    for students in (200, 500, 1000, 10000):
+    for students in (200, 500, 1000, 10000, 1000000):
         gross_total = sum(cost_for(students).values() if False else cost_for(students)[0].values())
         net_total = sum(cost_for(students, free_tier=True)[0].values())
         usage_only = gross_total - fixed_total
         rows.append([students, "$%.2f" % gross_total, "$%.2f" % net_total,
                      "$%.3f" % usage_only, "$%.5f" % (usage_only / students)])
     print(table(rows, headers, md))
-    note = ("The fixed part of the bill is $%.2f per month (12 alarms and stored data). "
+    note = ("The fixed part of the bill is $%.2f per month (12 alarms, 1 dashboard and stored data). "
             "Everything to the right of it is what the students themselves cost, and it "
             "is the marginal figure that matters when reasoning about scale."
             % fixed_total)
@@ -274,8 +281,7 @@ def main():
     # Self-check: marginal cost per attempt, multiplied up, must reconcile with
     # the usage-only column. A mismatch means a fixed cost has leaked into the
     # per-attempt path again.
-    marginal_1000 = sum(cost_for(1000, alarms=0, exports=0, stored_gb=0, alarm_emails=0,
-                                 s3_stored_gb=0)[0].values())
+    marginal_1000 = sum(cost_for(1000, **NO_FIXED)[0].values())
     expected = total_per_attempt * 1000
     if abs(marginal_1000 - expected) > max(0.001, 0.02 * expected):
         print("\nWARNING: per-attempt cost does not scale linearly "
@@ -284,17 +290,15 @@ def main():
               % (total_per_attempt, expected, marginal_1000))
 
     print("\n## Idle cost\n" if md else "\n\nIdle cost (deployed, nobody using it):")
-    idle, _ = cost_for(0, alarms=12, exports=0, stored_gb=0.2, alarm_emails=20)
+    idle, _ = cost_for(0, exports=0)
     idle_total = sum(idle.values())
     rows = [[name, "$%.4f" % value] for name, value in sorted(idle.items(), key=lambda kv: -kv[1])
             if value > 0]
     rows.append(["TOTAL per month", "$%.4f" % idle_total])
     print(table(rows, ["Service", "Cost"], md))
     if md:
-        print("\nThe alarms are the whole idle bill: 12 alarms with 10 free leaves 2 billable "
-              "at $0.10 each. Nothing else charges while the system is idle, which is the "
-              "property that makes serverless the right choice for an exam platform used a "
-              "few times a term.")
+        print("\nThe dashboard and the alarms are the whole idle bill. Nothing else charges while "
+              "the system is idle.")
     return 0
 
 

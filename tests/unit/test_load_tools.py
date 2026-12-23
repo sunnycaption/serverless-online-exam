@@ -1,8 +1,11 @@
 """The load test tools report what they claim to report."""
+import base64
 import importlib.util
+import json
 import pathlib
 import subprocess
 import sys
+import time
 
 import pytest
 
@@ -76,3 +79,31 @@ def test_cost_uses_the_memory_of_the_run():
     _, after = cost.run_cost({"metrics": metrics, "memoryMb": {"sub": 1024, "grad": 256}})
     assert after["Lambda"] == pytest.approx(4 * before["Lambda"])
     assert before["Lambda"] == pytest.approx(0.25 * 0.0000166667)
+
+
+@pytest.mark.parametrize("minutes_left, starts", [(5, False), (30, True)])
+def test_a_run_never_starts_with_tokens_that_expire_in_it(tmp_path, monkeypatch, minutes_left, starts):
+    """Tokens live for one hour. A run started too late would only measure 401s."""
+    seed_users = load("load-tests/seed_users.py")
+    claims = json.dumps({"exp": time.time() + 60 * minutes_left}).encode()
+    token = "h.%s.s" % base64.urlsafe_b64encode(claims).decode().rstrip("=")
+    seed = tmp_path / "tokens.json"
+    seed.write_text(json.dumps({"examId": "old", "tokens": [{"token": token}]}), encoding="utf-8")
+    monkeypatch.setattr(seed_users, "TOKENS_PATH", str(seed))
+    monkeypatch.setattr(seed_users, "ensure_exam", lambda *args: "new")
+    monkeypatch.setattr(sys, "argv", ["seed_users.py", "--base-url", "https://api.test",
+                                      "--admin-code", "x", "--reuse-tokens"])
+    if starts:
+        seed_users.main()
+    else:
+        with pytest.raises(SystemExit, match="expire"):
+            seed_users.main()
+    assert json.loads(seed.read_text(encoding="utf-8"))["examId"] == ("new" if starts else "old")
+
+
+def test_idle_cost_matches_the_bill():
+    """Cost Explorer showed 0.135485153 USD a day while nobody used the system
+    (evidence/week3/12-billing.txt). The first model had left the dashboard out."""
+    cost = load("scripts/cost_model.py")
+    lines, _ = cost.cost_for(0, exports=0, stored_gb=0, alarm_emails=0, s3_stored_gb=0)
+    assert sum(lines.values()) / 31 == pytest.approx(0.135485153, rel=0.001)

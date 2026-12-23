@@ -1,7 +1,7 @@
 """Locust load test for the exam submission path.
 
 What is measured: POST /exams/{examId}/start, POST /exams/{examId}/submit and
-GET /results/{submissionId}, which is the path with reserved concurrency 10.
+GET /results/{submissionId}, the three routes of the submissions function.
 
 What is deliberately NOT measured here: registration and login. Those run
 PBKDF2 at 210,000 iterations and would saturate the auth function long before
@@ -15,10 +15,11 @@ confuse them:
   simulated users     Locust greenlets. Each one sits in think time most of the
                       time, so 1,000 users is NOT 1,000 requests in flight.
   HTTP concurrency    requests actually in flight at one instant.
-  Lambda concurrency  function instances executing at one instant. Capped at 10
-                      here, which is what produces the Throttles metric.
+  Lambda concurrency  function instances executing at one instant. The lab allows
+                      10, of which this function has 5; beyond that Lambda
+                      refuses, which is what the Throttles metric counts.
   requests per second throughput. Bounded by Lambda concurrency divided by mean
-                      duration: 10 / 0.12 s is about 83 rps, whatever the
+                      duration: 5 / 0.078 s is about 64 rps, whatever the
                       number of simulated users.
 
 A 429 is a successful measurement, not a test failure. Throttled requests are
@@ -287,7 +288,7 @@ class LoginOnly(HttpUser):
 
     Run with: locust -f load-tests/locustfile.py --tags auth -u 20 -r 2 -t 2m
     Keep the user count low. PBKDF2 at 210,000 iterations is intentionally
-    expensive, and this function's reserved concurrency is 5, so a large run
+    expensive, and this function has a single instance, so a large run
     here measures nothing except the throttle.
     """
 

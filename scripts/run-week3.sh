@@ -6,6 +6,7 @@
 # Run it in the lab's own terminal, after pasting the credentials:
 #   bash scripts/run-week3.sh              # everything, about 50 minutes
 #   bash scripts/run-week3.sh u500 u1000   # only these steps
+#   nohup bash scripts/run-week3.sh > ~/week3.log 2>&1 &   # goes on if the terminal closes
 #
 # Every step writes evidence/week3/after/<step>.txt with the account, region, UTC
 # time and commit at the top, and can be repeated on its own.
@@ -37,7 +38,7 @@ new_instances() {
 }
 
 burst() {
-  new_instances
+  new_instances || return
   "${PY}" - "$(api_url)" <<'PYTHON'
 import collections, concurrent.futures, sys, time
 import requests
@@ -56,6 +57,9 @@ for number, state in enumerate(("new instances", "warm", "warm"), 1):
     waits = {r.headers.get("Retry-After") for r in replies if "SERVER_BUSY" in r.text}
     print("burst %d (%s): %s, Retry-After of SERVER_BUSY: %s" % (
         number, state, dict(sorted(kinds.items())), ", ".join(map(str, waits)) or "-"))
+    wrong = next((r for r in replies if r.status_code not in (401, 429)), None)
+    if wrong is not None:
+        sys.exit("HTTP %d must not happen. Its body: %s" % (wrong.status_code, wrong.text[:300]))
     time.sleep(3)
 PYTHON
 }
@@ -69,14 +73,16 @@ step_tests() {
 
 # A real token, issued more than an hour ago, must be refused by the live API.
 expired_token() {
-  local token issued
+  local token issued reply
   read -r issued token < <("${PY}" -c '
 import json
 seed = json.load(open("load-tests/tokens.json"))
 print(seed["createdAt"], seed["tokens"][0]["token"])')
   [[ -n "${token}" ]] || { echo "no earlier tokens.json to take a token from"; return 1; }
   echo "GET /exams with a token issued at ${issued}; tokens live for one hour"
-  curl -s -w '\nHTTP %{http_code}\n' -H "Authorization: Bearer ${token}" "$(api_url)/exams"
+  reply="$(curl -s -w '\nHTTP %{http_code}' -H "Authorization: Bearer ${token}" "$(api_url)/exams")"
+  echo "${reply}"
+  [[ "${reply}" == *"HTTP 401" ]]
 }
 step_expired() { run 06-expired-token expired_token; }
 
@@ -86,11 +92,12 @@ step_seed() {
   run 07-seed-users "${PY}" load-tests/seed_users.py --users 1050
 }
 
-# level <file> <users> <label> <warm>: a new exam, so nobody has used-up attempts
+# level <file> <users> <label> <warm>: a new exam, so nobody has used-up attempts, and
+# new students as well once the tokens of the others are too old
 level() {
   export API_BASE_URL ADMIN_REGISTRATION_CODE
   API_BASE_URL="$(api_url)"; ADMIN_REGISTRATION_CODE="$(admin_code)"
-  "${PY}" load-tests/seed_users.py --reuse-tokens || return
+  "${PY}" load-tests/seed_users.py --reuse-tokens || step_seed || return
   USERS="$2" SPAWN_RATE="$(($2 / 10))" LABEL="$3" WARM="$4" run "$1" bash load-tests/run-load-test.sh
 }
 step_cold() { new_instances && level 08-load-200-cold 200 cold 0; }
@@ -124,6 +131,11 @@ start_up() {
   echo "First request of every new submissions instance, from the REPORT lines"
   first_requests "2026-12-23, 200 users, 256 MB" 2026-12-23T12:36:00Z 2026-12-23T12:38:00Z
   first_requests "this run" "-3 hours" now
+  echo "--- auth function, per hour: requests, mean ms (512 MB on 2026-12-23, 1769 MB now)"
+  aws cloudwatch get-metric-statistics --namespace AWS/Lambda --metric-name Duration --region "${REGION}" \
+    --dimensions "Name=FunctionName,Value=${STACK}-auth" --statistics SampleCount Average --period 3600 \
+    --start-time 2026-12-23T12:00:00Z --end-time "$(date -u +%FT%TZ)" \
+    --query 'sort_by(Datapoints,&Timestamp)[].[Timestamp,SampleCount,Average]' --output text
 }
 alarms() {
   local kind
@@ -169,14 +181,18 @@ step_wrapup() {
 }
 
 preflight
+"${PY}" -c 'import locust, pytest, requests, yaml' \
+  || die "first run: ${PY} -m pip install --user locust pytest requests pyyaml"
 steps=("$@")
 [[ ${#steps[@]} -gt 0 ]] || steps=(deploy verify unit burst tests expired seed cold warm u500 u1000 wrapup)
 failed=""
 for step in "${steps[@]}"; do
   declare -F "step_${step}" >/dev/null || die "unknown step: ${step}"
   echo; echo "=== ${step} | $(date -u +%H:%M:%SZ) ==="
-  "step_${step}" || failed="${failed} ${step}"
-  [[ "${step}" == deploy && -n "${failed}" ]] && break
+  "step_${step}" && continue
+  failed="${failed} ${step}"
+  # Load figures mean nothing without the deployment, or while a full Lambda is still a 500.
+  [[ "${step}" == deploy || "${step}" == burst ]] && break
 done
 echo; echo "Done at $(date -u +%H:%M:%SZ). Evidence is in evidence/week3/after/."
 [[ -z "${failed}" ]] || die "failed step(s):${failed}"
