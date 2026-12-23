@@ -220,7 +220,14 @@ def main():
         out(str(reserved.get(name.rsplit("-", 1)[-1], 5)))
         return 0
 
+    if argv[:2] == ["lambda", "update-event-source-mapping"]:
+        out("Enabling")
+        return 0
+
     if argv[:2] == ["lambda", "list-event-source-mappings"]:
+        if "EventSourceMappings[0].UUID" in argv:
+            out("00000000-0000-0000-0000-000000000000")
+            return 0
         out(json.dumps({"EventSourceMappings": [
             {"State": "Enabled", "BatchSize": 10, "MaximumBatchingWindowInSeconds": 5,
              "FunctionResponseTypes": ["ReportBatchItemFailures"]}]}))

@@ -213,6 +213,15 @@ aws cloudformation deploy \
 # Passed explicitly: `aws cloudformation deploy` keeps the previous value of any
 # parameter it is not given, so a changed template default has no effect.
 
+# --- make sure submissions are actually graded -----------------------------
+# The mapping was found Disabled after a lab session had ended. CloudFormation
+# does not repair that: the template still says Enabled, so it sees no change.
+say "Enabling the grading queue trigger"
+MAPPING_ID="$(aws lambda list-event-source-mappings --function-name "${STACK}-grading" \
+  --region "${REGION}" --query 'EventSourceMappings[0].UUID' --output text)"
+aws lambda update-event-source-mapping --uuid "${MAPPING_ID}" --enabled \
+  --region "${REGION}" --query State --output text
+
 # --- force the stage to serve the current API definition -------------------
 # AWS::ApiGateway::Deployment is an immutable snapshot. Editing the OpenAPI
 # body updates the RestApi but does NOT replace the Deployment, so the stage

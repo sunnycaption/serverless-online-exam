@@ -19,6 +19,10 @@ FAIL=0
 ok()   { printf '  [ OK ]   %s\n' "$1"; PASS=$((PASS+1)); }
 bad()  { printf '  [FAIL]   %s\n' "$1"; FAIL=$((FAIL+1)); }
 info() { printf '  [info]   %s\n' "$1"; }
+# The python blocks print their own [ OK ]/[FAIL] lines from a subshell, where
+# PASS and FAIL cannot be updated, so those lines are tallied at the end.
+TALLY="$(mktemp)"; trap 'rm -f "${TALLY}"' EXIT
+pycheck() { python3 "$@" | tee -a "${TALLY}"; }
 head2() { printf '\n--- %s ---\n' "$1"; }
 
 check() { # check <description> <expected> <actual>
@@ -113,7 +117,7 @@ for url in "${QUEUE_URL}" "${DLQ_URL}"; do
   attrs="$(aws sqs get-queue-attributes --queue-url "${url}" --region "${REGION}" \
     --attribute-names All --output json 2>/dev/null)"
   if [[ -z "${attrs}" ]]; then bad "cannot read ${url}"; continue; fi
-  printf '%s' "${attrs}" | python3 -c '
+  printf '%s' "${attrs}" | pycheck -c '
 import json, sys
 a = json.load(sys.stdin)["Attributes"]
 name = a["QueueArn"].split(":")[-1]
@@ -136,7 +140,7 @@ for fn in auth exams submissions grading reports; do
   if [[ -z "${cfg}" ]]; then bad "${name}: MISSING"; continue; fi
   reserved="$(aws lambda get-function-concurrency --function-name "${name}" --region "${REGION}" \
     --query 'ReservedConcurrentExecutions' --output text 2>/dev/null)"
-  printf '%s' "${cfg}" | python3 -c "
+  printf '%s' "${cfg}" | pycheck -c "
 import json, sys
 c = json.load(sys.stdin)
 reserved = '${reserved}'
@@ -153,7 +157,7 @@ done
 
 head2 "SQS to Lambda event source mapping"
 aws lambda list-event-source-mappings --function-name "${PROJECT}-${STAGE}-grading" \
-  --region "${REGION}" --output json 2>/dev/null | python3 -c '
+  --region "${REGION}" --output json 2>/dev/null | pycheck -c '
 import json, sys
 mappings = json.load(sys.stdin).get("EventSourceMappings", [])
 if not mappings:
@@ -169,7 +173,7 @@ head2 "SNS alert topic"
 if [[ -n "${TOPIC_ARN}" ]]; then
   ok "topic: ${TOPIC_ARN}"
   aws sns list-subscriptions-by-topic --topic-arn "${TOPIC_ARN}" --region "${REGION}" \
-    --output json 2>/dev/null | python3 -c '
+    --output json 2>/dev/null | pycheck -c '
 import json, sys
 subs = json.load(sys.stdin).get("Subscriptions", [])
 if not subs:
@@ -187,7 +191,7 @@ fi
 
 head2 "CloudWatch alarms"
 aws cloudwatch describe-alarms --alarm-name-prefix "${PROJECT}-${STAGE}" --region "${REGION}" \
-  --output json 2>/dev/null | python3 -c '
+  --output json 2>/dev/null | pycheck -c '
 import json, sys
 alarms = json.load(sys.stdin).get("MetricAlarms", [])
 print("  [info]   %d alarm(s) configured" % len(alarms))
@@ -202,7 +206,7 @@ head2 "API Gateway stage and throttling"
 API_ID="$(get_output RestApiId)"
 if [[ -n "${API_ID}" ]]; then
   aws apigateway get-stage --rest-api-id "${API_ID}" --stage-name "${STAGE}" \
-    --region "${REGION}" --output json 2>/dev/null | python3 -c '
+    --region "${REGION}" --output json 2>/dev/null | pycheck -c '
 import json, sys
 stage = json.load(sys.stdin)
 settings = stage.get("methodSettings", {})
@@ -242,6 +246,8 @@ aws resourcegroupstaggingapi get-resources --region "${REGION}" \
   --query 'length(ResourceTagMappingList)' --output text 2>/dev/null \
   | while read -r n; do info "resources carrying Project=${PROJECT}: ${n}"; done
 
+PASS=$((PASS + $(grep -cF '[ OK ]' "${TALLY}")))
+FAIL=$((FAIL + $(grep -cF '[FAIL]' "${TALLY}")))
 printf '\n========================================================\n'
 printf ' Passed: %s    Failed: %s\n' "${PASS}" "${FAIL}"
 printf '========================================================\n'
