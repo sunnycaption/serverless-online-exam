@@ -1,9 +1,12 @@
 """The template validator and its mutation runner, run as the student runs them."""
+import json
 import os
 import pathlib
 import re
 import subprocess
 import sys
+
+import yaml
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 VALIDATOR = ROOT / "infra" / "validate_template.py"
@@ -16,6 +19,21 @@ def run_validator(template=None):
         env["CFN_TEMPLATE"] = str(template)
     return subprocess.run([sys.executable, str(VALIDATOR)], capture_output=True,
                           text=True, env=env, encoding="utf-8")
+
+
+def load_template():
+    """The template as plain data; !Ref, !Sub and the like become their text."""
+    class Loader(yaml.SafeLoader):
+        pass
+
+    def plain(loader, _suffix, node):
+        build = {yaml.ScalarNode: loader.construct_scalar,
+                 yaml.SequenceNode: loader.construct_sequence,
+                 yaml.MappingNode: loader.construct_mapping}[type(node)]
+        return build(node)
+
+    Loader.add_multi_constructor("!", plain)
+    return yaml.load(TEMPLATE.read_text(encoding="utf-8"), Loader=Loader)
 
 
 def test_real_template_passes_without_override():
@@ -59,3 +77,14 @@ def test_submissions_routes_are_throttled_below_the_lambda_reserve():
         assert '"%s"' % path in settings
     bursts = [int(n) for n in re.findall(r"ThrottlingBurstLimit: (\d+)", settings)]
     assert len(bursts) == 3 and sum(bursts) < 10
+
+
+def test_a_full_lambda_reaches_the_client_as_429():
+    """Lambda refuses with 429 when no instance is free; API Gateway hid that as a 500."""
+    body = load_template()["Resources"]["RestApi"]["Properties"]["Body"]
+    reply = body["x-amazon-apigateway-gateway-responses"]["API_CONFIGURATION_ERROR"]
+    assert reply["statusCode"] == "429"
+    assert reply["responseParameters"]["gatewayresponse.header.Retry-After"] == "'2'"
+    assert json.loads(reply["responseTemplates"]["application/json"]) == {"error": {
+        "code": "SERVER_BUSY",
+        "message": "All exam servers are busy. Retry in a few seconds."}}

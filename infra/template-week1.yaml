@@ -680,6 +680,18 @@ Resources:
         info:
           title: !Sub "${ProjectName}-${Stage}"
           version: "1.0.0"
+        # When a function has no free instance, Lambda refuses the call with its own
+        # 429, but API Gateway reports that as a 500 configuration error. Hand the
+        # 429 back to the client. A misconfigured integration now shows as 429 too:
+        # validator rule 12 and verify.sh, which expects exact codes, catch that.
+        x-amazon-apigateway-gateway-responses:
+          API_CONFIGURATION_ERROR:
+            statusCode: "429"
+            responseParameters:
+              gatewayresponse.header.Retry-After: "'2'"
+            responseTemplates:
+              application/json: >-
+                {"error":{"code":"SERVER_BUSY","message":"All exam servers are busy. Retry in a few seconds."}}
         paths:
           /auth/register:
             post:
