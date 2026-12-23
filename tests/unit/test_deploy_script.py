@@ -28,8 +28,8 @@ DEPLOY = os.path.join(ROOT, "infra", "deploy.sh")
 MOCK = os.path.join(ROOT, "tests", "harness", "mock_aws.py")
 
 pytestmark = pytest.mark.skipif(
-    not shutil.which("bash") or not os.path.exists(DEPLOY),
-    reason="needs bash and infra/deploy.sh",
+    os.name == "nt" or not shutil.which("bash"),
+    reason="deploy.sh needs a Linux shell with zip and python3; run this in the lab terminal",
 )
 
 

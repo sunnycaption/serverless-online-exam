@@ -22,6 +22,7 @@ from common.responses import accepted, ok, to_plain
 from common.router import Router
 
 logger = get_logger("submissions")
+aws.preload(config.get_jwt_secret, aws.sqs)
 
 SUBMIT_GRACE_SECONDS = 60
 

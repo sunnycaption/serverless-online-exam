@@ -24,6 +24,7 @@ from common import aws, config, ids
 from common.logging_utils import get_logger, log_event, timer
 
 logger = get_logger("grading")
+aws.preload()
 
 
 class PermanentFailure(Exception):
