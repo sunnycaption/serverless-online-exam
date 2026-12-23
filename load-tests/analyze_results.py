@@ -128,6 +128,7 @@ def analyse_run(prefix):
                        if "returned 500" in row["Error"]),
         "lambdaFull": lambda_full,
         "lambdaThrottles": int(server["sub_Throttles"]["sum"]) if server else None,
+        "lastMinute": server["sub_Throttles"]["series"][-1] if server else None,
         "api5xx": int(server["api_5XXError"]["sum"]) if server else None,
         "peakLambdas": (server.get("account_ConcurrentExecutions") or {}).get("max"),
     }
@@ -185,11 +186,15 @@ def main():
     print("  " + "".join("%-16s" % column for column in (
         "users", "HTTP 500", "429, full", "429, route", "Lambda refused", "API 5XX", "agree")))
     for run in runs:
-        agree = run["http500"] + run["lambdaFull"] == run["lambdaThrottles"]
+        seen = run["http500"] + run["lambdaFull"]
         print("  " + "".join("%-16s" % value for value in (
             run["name"], run["http500"], run["lambdaFull"],
             run["throttled"] - run["lambdaFull"], run["lambdaThrottles"], run["api5xx"],
-            "yes" if agree else "NO")))
+            "yes" if seen == run["lambdaThrottles"] else "NO")))
+        # Locust drops the requests that are still open when it stops.
+        if run["lambdaThrottles"] and seen != run["lambdaThrottles"]:
+            print("    %d more at AWS. In the minute the run ended (%s) Lambda refused %d." % (
+                run["lambdaThrottles"] - seen, *run["lastMinute"]))
 
     print("\nPer-endpoint detail:")
     for run in runs:

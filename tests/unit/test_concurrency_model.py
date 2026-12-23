@@ -6,6 +6,8 @@ from conftest import load_script
 model = load_script("load-tests/concurrency_model.py")
 WEEK2 = model.MEASURED_RUNS[0]["settings"]
 RAMP = model.MEASURED_RUNS[1]["settings"]  # 200 users on 2026-12-23
+# Week 2 is left out: most of its requests were quick "no attempt left" answers.
+FULL_PAPERS = model.MEASURED_RUNS[1:]
 
 
 @pytest.mark.parametrize("run", model.MEASURED_RUNS, ids=lambda run: run["name"])
@@ -31,10 +33,18 @@ def test_ten_attempts_send_fewer_requests_than_one():
     assert ten < one
 
 
-def test_client_latency_matches_the_measured_percentiles():
-    result = model.simulate(**RAMP)
-    assert result["p50Ms"] == pytest.approx(160, rel=0.10)
-    assert result["p95Ms"] == pytest.approx(210, rel=0.15)
+@pytest.mark.parametrize("run", FULL_PAPERS, ids=lambda run: run["name"])
+def test_client_latency_matches_the_measured_percentiles(run):
+    result, real = model.simulate(**run["settings"]), model.measured(run)
+    assert result["p50Ms"] == pytest.approx(real["p50Ms"], rel=0.10)
+    assert result["p95Ms"] == pytest.approx(real["p95Ms"], rel=0.15)
+
+
+def test_the_first_request_of_every_user_also_opens_a_connection():
+    """5 in 100 requests of the 1,024 MB run were such first ones, so they set the p95:
+    142 ms was predicted without them, 200 to 210 ms were measured."""
+    fast = dict(RAMP, slots=5, service_scale=0.31, first_request=0.74, warm=True)
+    assert model.simulate(**fast)["p95Ms"] == pytest.approx(210, rel=0.10)
 
 
 def test_erlang_b_limits_quoted_in_the_template():

@@ -17,7 +17,7 @@ sys.path.insert(1, os.path.join(sys.path[0], "..", "load-tests"))
 from analyze_results import run_name  # noqa: E402
 from cost_model import PRICE  # noqa: E402
 
-# Runs before 2026-12-24 did not record the memory size; both functions had 256 MB.
+# The first runs did not record the memory size; both functions had 256 MB then.
 MEMORY_MB = {"sub": 256, "grad": 256}
 
 

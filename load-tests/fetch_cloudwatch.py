@@ -109,6 +109,8 @@ def main():
         memory = earlier.get("memoryMb")  # today's size may differ from that run's
     else:
         memory = memory_sizes(args.region)
+    # CloudWatch returns the whole minute a window ends in, with whatever ran next.
+    end = end.replace(second=0, microsecond=0)
     args.minutes = round((end - start).total_seconds() / 60)
 
     collected = {}

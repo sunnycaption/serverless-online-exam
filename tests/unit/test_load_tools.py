@@ -63,6 +63,26 @@ def test_analysis_ties_client_errors_to_lambda_throttles(users, refused):
     assert (run["lambdaThrottles"], run["api5xx"]) == (refused, refused)
 
 
+def test_a_window_ends_before_the_minute_it_stops_in(tmp_path, monkeypatch):
+    """CloudWatch returns whole minutes. Read again later, the last one also held the
+    warm-up requests of the next load level."""
+    fetch = load("load-tests/fetch_cloudwatch.py")
+    ends = set()
+
+    class Client:
+        def get_metric_statistics(self, EndTime, **_):
+            ends.add(EndTime.isoformat())
+            return {"Datapoints": []}
+
+    monkeypatch.setattr(fetch.boto3, "client", lambda *_, **__: Client())
+    earlier = tmp_path / "u200-cloudwatch.json"
+    earlier.write_text(json.dumps({"window": {"start": "2026-12-23T16:53:00+00:00",
+                                              "end": "2026-12-23T17:00:29.500000+00:00"}}))
+    monkeypatch.setattr(sys, "argv", ["fetch_cloudwatch.py", "--window-of", str(earlier)])
+    fetch.main()
+    assert ends == {"2026-12-23T17:00:00+00:00"}
+
+
 def test_two_runs_at_the_same_level_stay_apart():
     analyze = load("load-tests/analyze_results.py")
     assert analyze.run_name("u200-cold-20261224T130000Z") == (200, "200 cold")

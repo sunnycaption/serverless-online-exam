@@ -8,8 +8,8 @@ Two methods that do not depend on each other:
     busy on average.
   * A simulation of what load-tests/locustfile.py sends, request by request.
 
-The model is checked against the four measured runs (--compare, and the unit
-tests) before it is used to predict the next one.
+The model is checked against every measured run (--compare, and the unit tests)
+before it is used to predict the next one.
 
 What was wrong in week 1. The first version predicted 13,224 requests for 200
 users; 5,249 and 3,330 were measured. It left out the 5-15 s that locust waits
@@ -27,7 +27,6 @@ Run: python3 load-tests/concurrency_model.py --compare
 """
 import argparse
 import collections
-import csv
 import glob
 import heapq
 import itertools
@@ -37,6 +36,9 @@ import os
 import random
 import sys
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from analyze_results import analyse_run  # noqa: E402
+
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 # Seconds, from the 2026-12-23 runs at 256 MB: the mean Lambda Duration of 77 ms,
@@ -44,7 +46,8 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SERVICE = {"start": 0.106, "submit": 0.086, "results": 0.031}
 OUTSIDE_LAMBDA = 0.074
 FIRST_REQUEST = 4.1         # extra time of the first request in a new instance
-SPREAD = 0.35               # coefficient of variation; DynamoDB has a long tail
+NEW_CONNECTION = 0.127      # TCP and TLS, once per user (evidence/week3/after/20-new-connection.txt)
+SPREAD = 0.15               # coefficient of variation that gives CloudWatch's p95 Duration
 
 # From the locustfile: wait_time, and answer_the_paper for 20 questions.
 WAIT = (5.0, 15.0)
@@ -103,14 +106,13 @@ def simulate(users, spawn_rate, tokens, max_attempts, slots, route_limits=None,
         buckets[route] = (left - 1 if left >= 1 else left, clock)
         return left >= 1
 
-    def send(route, served, refused):
+    def send(route, served, refused, connect=0.0):
         nonlocal busy, peak, instances
         count["requests"] += 1
-        if not within_limit(route):
-            count["routeLimited"] += 1
-            return later(OUTSIDE_LAMBDA, refused)
-        if busy >= slots:
-            count["refused"] += 1
+        limited = not within_limit(route)
+        if limited or busy >= slots:
+            count["routeLimited" if limited else "refused"] += 1
+            latencies.append(OUTSIDE_LAMBDA + connect)
             return later(OUTSIDE_LAMBDA, refused)
         seconds = SERVICE[route] * service_scale * rng.lognormvariate(-spread ** 2 / 2, spread)
         if busy == instances:             # nobody idle: Lambda starts a new instance
@@ -118,7 +120,7 @@ def simulate(users, spawn_rate, tokens, max_attempts, slots, route_limits=None,
             seconds += first_request
         busy += 1
         peak = max(peak, busy)
-        latencies.append(seconds + OUTSIDE_LAMBDA)
+        latencies.append(seconds + OUTSIDE_LAMBDA + connect)
 
         def finish():
             nonlocal busy
@@ -127,9 +129,9 @@ def simulate(users, spawn_rate, tokens, max_attempts, slots, route_limits=None,
 
         later(seconds, finish)
 
-    def begin():
+    def begin(connect=0.0):
         token = next(next_token) % tokens
-        send("start", lambda: sit(token), lambda: later(wait(), begin))
+        send("start", lambda: sit(token), lambda: later(wait(), begin), connect)
 
     def sit(token):
         if token not in open_paper:       # otherwise the open paper is resumed
@@ -162,7 +164,8 @@ def simulate(users, spawn_rate, tokens, max_attempts, slots, route_limits=None,
         send("results", lambda: later(wait() + wait(), begin), lambda: later(2.0, result))
 
     for user in range(users):
-        later(user // spawn_rate, begin)  # locust releases a whole batch every second
+        # locust releases a whole batch every second
+        later(user // spawn_rate, lambda: begin(NEW_CONNECTION))
     while events and events[0][0] <= duration:
         clock, _, action = heapq.heappop(events)
         action()
@@ -185,13 +188,13 @@ def simulate(users, spawn_rate, tokens, max_attempts, slots, route_limits=None,
 
 
 def measured(run):
-    """What locust recorded for one of MEASURED_RUNS."""
+    """What locust recorded for one of MEASURED_RUNS. A full Lambda reached the client as
+    500 until the second run of 2026-12-23, and as 429 since."""
     path = glob.glob(os.path.join(ROOT, run["evidence"] + "*_stats.csv"))[0]
-    with open(path, newline="", encoding="utf-8") as handle:
-        total = next(row for row in csv.DictReader(handle) if row["Name"] == "Aggregated")
-    return {"requests": int(total["Request Count"]), "papers": run["papers"],
-            "http500": int(total["Failure Count"]),
-            "p50Ms": int(total["Median Response Time"]), "p95Ms": int(total["95%"])}
+    found = analyse_run(path[:-len("_stats.csv")])
+    return {"requests": found["requests"], "papers": run["papers"],
+            "refused": found["http500"] + found["lambdaFull"],
+            "p50Ms": found["median"], "p95Ms": found["p95"]}
 
 
 def erlang_b(servers, offered_load):
@@ -239,7 +242,7 @@ def compare():
             run["name"], sim["requests"], real["requests"],
             100.0 * (sim["requests"] - real["requests"]) / real["requests"],
             sim["papers"], real["papers"], sim["p50Ms"], sim["p95Ms"],
-            real["p50Ms"], real["p95Ms"], sim["refused"], real["http500"]))
+            real["p50Ms"], real["p95Ms"], sim["refused"], real["refused"]))
     print("\nEach pair is model / measured. The last column fits only where API Gateway let")
     print("everything through: the model enforces its limits exactly, AWS does not.")
 
@@ -260,9 +263,9 @@ def main():
                                      formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--compare", action="store_true", help="check against the measured runs")
     parser.add_argument("--slots", type=int, default=5)
-    parser.add_argument("--service-scale", type=float, default=0.45,
+    parser.add_argument("--service-scale", type=float, default=0.31,
                         help="Lambda time relative to the 256 MB runs")
-    parser.add_argument("--first-request", type=float, default=1.0)
+    parser.add_argument("--first-request", type=float, default=0.74)
     parser.add_argument("--json", default="", help="also write the prediction to this file")
     args = parser.parse_args()
 

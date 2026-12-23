@@ -143,6 +143,7 @@ account_peaks() {
       --window-of "${file}" | grep -A1 'All Lambda functions' | tail -1 | tr -s ' ')"
   done
 }
+started() { sed -n 's/^ UTC time *: //p' "${OUT}/01-deploy.txt" | head -n 1; }  # of this run
 first_requests() { # first_requests <label> <from> <to>
   echo "--- $1"
   aws logs filter-log-events --log-group-name "/aws/lambda/${STACK}-submissions" --region "${REGION}" \
@@ -159,7 +160,7 @@ auth_per_hour() { # auth_per_hour <metric> <statistic>
 start_up() {
   echo "First request of every new submissions instance, from the REPORT lines"
   first_requests "2026-12-23, 200 users, 256 MB" 2026-12-23T12:36:00Z 2026-12-23T12:38:00Z
-  first_requests "this run" "-3 hours" now
+  first_requests "this run" "$(started)" now
   echo "--- auth function, mean ms per hour (512 MB in the first run, 1,769 MB from 16:00 UTC on)"
   auth_per_hour Duration Average
   echo "--- auth function, requests served per hour"
@@ -172,7 +173,7 @@ alarms() {
   for kind in StateUpdate Action; do
     echo "--- ${kind}"
     aws cloudwatch describe-alarm-history --history-item-type "${kind}" --region "${REGION}" \
-      --start-date "$(date -u -d '-3 hours' +%FT%TZ)" \
+      --start-date "$(date -u -d "$(started)" +%FT%TZ)" \
       --query 'reverse(AlarmHistoryItems[].[Timestamp,AlarmName,HistorySummary])' --output text \
       | sed -E "s/\.[0-9]+[+-][0-9:]+//; s/arn:aws:sns:[^:]+:[0-9]+://; s/${STACK}-//g"
   done
