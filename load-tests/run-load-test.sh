@@ -31,6 +31,7 @@ mkdir -p "${RESULTS}"
 
 one_run() {
   local users="$1" spawn="$2" duration="$3"
+  local started; started="$(date +%s)"
   local stamp; stamp="$(date -u '+%Y%m%dT%H%M%SZ')"
   local prefix="${RESULTS}/u${users}-${stamp}"
 
@@ -61,24 +62,29 @@ one_run() {
 
   echo "Finished: $(date -u '+%Y-%m-%dT%H:%M:%SZ') UTC"
 
+  echo
+  echo "Waiting 120s: the grading queue drains and CloudWatch catches up ..."
+  sleep 120
+
   if command -v aws >/dev/null 2>&1; then
+    # Only this run: a fixed 15 minutes would add the previous sweep step.
+    local minutes=$(( ($(date +%s) - started) / 60 + 1 ))
     echo
-    echo "--- CloudWatch cross-check (last 15 minutes) ---"
-    python3 "${ROOT}/load-tests/fetch_cloudwatch.py" --minutes 15 \
+    echo "--- CloudWatch cross-check (last ${minutes} minutes) ---"
+    python3 "${ROOT}/load-tests/fetch_cloudwatch.py" --minutes "${minutes}" \
       --output "${prefix}-cloudwatch.json" || echo "(CloudWatch fetch skipped)"
   fi
-
-  echo
-  echo "Cooling down 60s so the grading queue drains before the next step ..."
-  sleep 60
 }
+
+# Each sweep step gets its own exam, so no step inherits used-up attempts.
+fresh_exam() { "${LOAD_PYTHON:-python3}" "${ROOT}/load-tests/seed_users.py" --reuse-tokens; }
 
 if [[ "${SWEEP}" == "1" ]]; then
   echo "Sweep mode: 200 -> 500 -> 1000 simulated users."
-  echo "Each step is followed by a cooldown. Total time is roughly 25 minutes."
-  one_run 200 20 "${RUN_TIME}"
-  one_run 500 50 "${RUN_TIME}"
-  one_run 1000 100 "${RUN_TIME}"
+  echo "Needs ADMIN_REGISTRATION_CODE. Each step is followed by a cooldown. Total time is roughly 25 minutes."
+  fresh_exam; one_run 200 20 "${RUN_TIME}"
+  fresh_exam; one_run 500 50 "${RUN_TIME}"
+  fresh_exam; one_run 1000 100 "${RUN_TIME}"
 else
   one_run "${USERS}" "${SPAWN_RATE}" "${RUN_TIME}"
 fi

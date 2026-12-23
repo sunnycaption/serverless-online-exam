@@ -47,7 +47,7 @@ _token_cycle = None
 _token_lock = threading.Lock()
 _seed = {}
 # Counters reported in the summary at the end of the run.
-_stats = {"throttled_start": 0, "throttled_submit": 0, "attempt_limit": 0, "submitted": 0,
+_stats = {"throttled_start": 0, "throttled_submit": 0, "throttled_results": 0, "attempt_limit": 0, "submitted": 0,
           "graded": 0, "grading_timeout": 0, "started": 0}
 _stats_lock = threading.Lock()
 _grading_latencies = []
@@ -90,7 +90,8 @@ def on_init(environment, **kwargs):
 def on_stop(environment, **kwargs):
     """Print the numbers the report needs, including the throttle rate."""
     total_requests = environment.stats.total.num_requests
-    throttled = _stats["throttled_start"] + _stats["throttled_submit"]
+    throttled = (_stats["throttled_start"] + _stats["throttled_submit"]
+                 + _stats["throttled_results"])
     print("\n" + "=" * 68)
     print(" Load test summary")
     print("=" * 68)
@@ -98,6 +99,7 @@ def on_stop(environment, **kwargs):
     print("  papers submitted          %d" % _stats["submitted"])
     print("  throttled on /start       %d" % _stats["throttled_start"])
     print("  throttled on /submit      %d" % _stats["throttled_submit"])
+    print("  throttled on /results     %d" % _stats["throttled_results"])
     print("  attempt limit (not load)  %d" % _stats["attempt_limit"])
     print("  total requests            %d" % total_requests)
     if total_requests:
@@ -225,6 +227,7 @@ class SitExam(SequentialTaskSet):
                 headers=self.headers, name="GET /results/{id}", catch_response=True,
             ) as response:
                 if response.status_code == 429:
+                    bump("throttled_results")
                     response.success()
                 elif response.status_code == 200:
                     response.success()

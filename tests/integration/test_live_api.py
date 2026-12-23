@@ -196,14 +196,10 @@ def test_csv_export(admin, published_exam):
 
 
 def test_throttling_returns_429_under_a_burst():
-    """120 requests in parallel to POST /exams/{id}/start. The stage throttle is
-    40 req/s with burst 40, so API Gateway must answer 429 itself for the
-    excess. Requests it lets through reach Lambda and get 401 (no token).
-
-    Known limit, measured on Learner Lab: a 500 can still appear while a
-    submissions Lambda instance is cold-starting, because the reserve of 10
-    counts in-flight requests. The test accepts it and records it as a finding,
-    since the stage limit alone does not prevent it."""
+    """120 requests, 40 at a time, to POST /exams/{id}/start. The route throttle
+    must answer the excess with 429. What it lets through reaches Lambda and gets
+    401 (no token). A 500 means the 10 Lambda slots ran out first, which is the
+    failure the route throttle exists to prevent."""
     from concurrent.futures import ThreadPoolExecutor
 
     def hit(_):
@@ -214,8 +210,10 @@ def test_throttling_returns_429_under_a_burst():
     statuses = [r.status_code for r in responses]
     gateway_429 = [r for r in responses
                    if r.status_code == 429 and "Too Many Requests" in r.text]
-    assert gateway_429, "no 429 from API Gateway: stage throttle not in force"
-    assert set(statuses) <= {401, 429, 500}, sorted(set(statuses))
+    counts = {status: statuses.count(status) for status in sorted(set(statuses))}
+    print("status counts: %s" % counts)
+    assert gateway_429, "no 429 from API Gateway: route throttle not in force"
+    assert set(statuses) <= {401, 429}, counts
 
 
 @needs_admin

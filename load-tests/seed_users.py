@@ -116,7 +116,9 @@ def ensure_exam(base, admin_email, password, questions, title, admin_code):
     created = session.post(
         api(base, "/exams"),
         json={"title": title, "description": "Generated for load testing",
-              "durationMinutes": 120, "passScore": 50, "maxAttempts": 1,
+              # 10 is the API maximum. With 1, every student is used up within
+              # minutes and the rest of the run only measures ATTEMPT_LIMIT_REACHED.
+              "durationMinutes": 120, "passScore": 50, "maxAttempts": 10,
               "shuffleQuestions": True, "shuffleOptions": True},
         headers=headers, timeout=30,
     )
@@ -168,6 +170,9 @@ def main():
                              "this script has to create the admin account.")
     parser.add_argument("--exam-id", default="", help="Reuse an existing published exam.")
     parser.add_argument("--title", default="Load Test Exam")
+    parser.add_argument("--reuse-tokens", action="store_true",
+                        help="Keep the students in tokens.json and only create a new exam, "
+                             "so the next run starts with unused attempts.")
     args = parser.parse_args()
 
     if not args.base_url:
@@ -192,6 +197,15 @@ def main():
         exam_id = ensure_exam(args.base_url, args.exam_admin_email, args.password,
                               args.questions, args.title, args.admin_code)
         print("Created and published exam %s with %d questions" % (exam_id, args.questions))
+
+    if args.reuse_tokens:
+        with open(TOKENS_PATH, encoding="utf-8") as handle:
+            seed = json.load(handle)
+        seed["examId"] = exam_id
+        with open(TOKENS_PATH, "w", encoding="utf-8") as handle:
+            json.dump(seed, handle, indent=2)
+        print("Kept %d students, now on exam %s" % (len(seed["tokens"]), exam_id))
+        return
 
     print("Creating %d students at concurrency %d ..." % (args.users, args.concurrency))
     started = time.time()
