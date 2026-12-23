@@ -198,8 +198,10 @@ LIMITS="$(awk '/^Parameters:/ {on=1; next} /^[A-Za-z]/ {on=0}
 [[ "$(wc -l <<< "${LIMITS}")" -eq 7 ]] || die "expected 7 limits in the template, found: ${LIMITS}"
 
 # No --capabilities flag is needed: the template creates no IAM resources.
+# --s3-bucket: AWS takes no more than 51,200 bytes of template directly.
 aws cloudformation deploy \
   --template-file "${ROOT}/infra/template-week1.yaml" \
+  --s3-bucket "${CODE_BUCKET}" --s3-prefix "templates/${STAGE}" \
   --stack-name "${STACK}" \
   --region "${REGION}" \
   --no-fail-on-empty-changeset \

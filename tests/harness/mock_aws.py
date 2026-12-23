@@ -118,6 +118,11 @@ def main():
         return 0
 
     if argv[:2] == ["cloudformation", "deploy"]:
+        template = argv[argv.index("--template-file") + 1]
+        if os.path.getsize(template) > 51200 and "--s3-bucket" not in argv:
+            sys.stderr.write("Templates with a size greater than 51,200 bytes must be "
+                             "deployed via an S3 Bucket.\n")
+            return 255
         out("Waiting for changeset to be created..\nWaiting for stack create/update to complete\n"
             "Successfully created/updated stack - serverless-online-exam-dev")
         return 0
