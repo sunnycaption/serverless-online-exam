@@ -669,8 +669,8 @@ Resources:
   # REST API. Defined with an inline OpenAPI document rather than ~90 separate
   # Resource/Method pairs: it is far shorter, and every route and its
   # integration sit side by side where they can be reviewed together.
-  # REST (not HTTP API) is chosen because the assignment requires request
-  # throttling, which REST stages provide natively.
+  # REST (not HTTP API) is chosen because an HTTP API cannot replace its own error
+  # responses, and a full Lambda has to reach the client as a 429.
   # -------------------------------------------------------------------------
   RestApi:
     Type: AWS::ApiGateway::RestApi
@@ -698,6 +698,11 @@ Resources:
             responseTemplates:
               application/json: >-
                 {"error":{"code":"SERVER_BUSY","message":"All exam servers are busy. Retry in a few seconds."}}
+          # Any other error of the gateway keeps its status and names its type.
+          DEFAULT_5XX:
+            responseTemplates:
+              application/json: >-
+                {"error":{"code":"$context.error.responseType","message":$context.error.messageString}}
         paths:
           /auth/register:
             post:
@@ -905,7 +910,7 @@ Resources:
           ThrottlingBurstLimit: !Ref ApiThrottleBurstLimit
           MetricsEnabled: true
         # The three routes of the submissions function share its 5 instances, which
-        # serve at least 67 requests/s (74 ms each at 256 MB, less now). The three
+        # serve at least 64 requests/s (78 ms each at 256 MB, less now). The three
         # limits add up to 60. load-tests/concurrency_model.py picked 20: with 12, a
         # thousand users hand in 40% fewer papers. A burst smaller than the number
         # of instances would refuse students while Lambda is idle.
@@ -977,9 +982,9 @@ Resources:
     Type: AWS::CloudWatch::Alarm
     Properties:
       AlarmName: !Sub "${ProjectName}-${Stage}-submissions-throttled"
-      AlarmDescription: >-
-        The exam submission function was throttled, so a student request was
-        rejected because the reserved concurrency of 10 was already in use.
+      AlarmDescription: !Sub >-
+        The exam submission function was throttled: a student's request was
+        refused because all ${SubmissionsReservedConcurrency} of its instances were busy.
         This is the metric the load test is designed to produce.
       Namespace: AWS/Lambda
       MetricName: Throttles

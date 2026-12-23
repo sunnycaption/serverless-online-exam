@@ -231,6 +231,8 @@ for logical_id, resource in resources.items():
             if spec.get("MaxValue") is None:
                 fail("parameter %s has no MaxValue, so the limit of %d is not enforced"
                      % (reserved["Ref"], CONCURRENCY_CAP))
+        elif isinstance(reserved, int):
+            reserved_total += reserved
 
     if resource_type in TAGGABLE:
         tags = properties.get("Tags") or []

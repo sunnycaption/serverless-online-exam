@@ -73,6 +73,21 @@ def test_all_functions_together_stay_within_ten_instances():
     assert len(defaults) == 5 and sum(defaults) <= 10
 
 
+def test_a_number_written_into_a_function_counts_towards_the_limit(tmp_path):
+    text = TEMPLATE.read_text(encoding="utf-8")
+    copy = tmp_path / "template.yaml"
+    copy.write_text(text.replace("!Ref ReportsReservedConcurrency", "9"), encoding="utf-8")
+    result = run_validator(copy)
+    assert result.returncode == 1
+    assert "adds up to 18 across all functions" in result.stdout
+
+
+def test_the_throttle_alarm_names_the_limit_in_force():
+    """This text is in the alarm e-mail. It said 10 when the function had 5 instances."""
+    alarm = load_template()["Resources"]["SubmissionsThrottleAlarm"]["Properties"]
+    assert "${SubmissionsReservedConcurrency}" in alarm["AlarmDescription"]
+
+
 def test_grading_never_pulls_more_batches_than_it_has_instances():
     """Otherwise refused batches count as failed receives and end up in the DLQ."""
     template = load_template()
@@ -89,7 +104,7 @@ def test_route_limits_stay_below_what_the_exam_function_can_serve():
                 template["Resources"]["ApiStage"]["Properties"]["MethodSettings"]}
     routes = [settings[path] for path in ("/~1exams~1{examId}~1start", "/~1exams~1{examId}~1submit",
                                           "/~1results~1{submissionId}")]
-    slowest_request = 0.074  # seconds, at 256 MB; the function now has more CPU
+    slowest_request = 0.078  # seconds, the busiest minutes of 2026-12-23 at 256 MB
     assert sum(route["ThrottlingRateLimit"] for route in routes) < instances / slowest_request
     # Fewer than the instances refuses students while Lambda is idle; more at once
     # would only be refused one step later.
@@ -105,3 +120,14 @@ def test_a_full_lambda_reaches_the_client_as_429():
     assert json.loads(reply["responseTemplates"]["application/json"]) == {"error": {
         "code": "SERVER_BUSY",
         "message": "All exam servers are busy. Retry in a few seconds."}}
+
+
+def test_any_other_gateway_error_names_its_type():
+    """AWS does not document which type a full Lambda produces. If the 429 above is
+    attached to the wrong one, the reply itself says which one it should have been."""
+    body = load_template()["Resources"]["RestApi"]["Properties"]["Body"]
+    reply = body["x-amazon-apigateway-gateway-responses"]["DEFAULT_5XX"]
+    assert "statusCode" not in reply, "every error would get the same status"
+    text = reply["responseTemplates"]["application/json"]
+    assert json.loads(text.replace("$context.error.messageString", '"m"')) == {
+        "error": {"code": "$context.error.responseType", "message": "m"}}
