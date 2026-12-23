@@ -26,15 +26,16 @@ three requests. 1,000 users therefore send about 53 requests per second.
 
 ## 2. Why Erlang-B and not a queueing model
 
-Lambda reserved concurrency does **not queue**. A request arriving when all ten
-instances are busy is rejected immediately with `429`. That makes this a *loss*
+Lambda reserved concurrency does **not queue**. A request arriving when every
+instance is busy is rejected immediately with `429`. That makes this a *loss*
 system, so the Erlang-B formula applies, not an M/M/c waiting model.
 
 The practical consequence is counter-intuitive and is the key analytical finding
 of this project: **throttling starts long before average utilisation reaches
 100%.** With ten instances, holding losses under 1% permits only about 4.5
-Erlangs of offered load, which is roughly 45% utilisation. The other 55% is not
-waste — it is the headroom that absorbs the natural burstiness of arrivals.
+Erlangs of offered load, which is roughly 45% utilisation. With the five instances
+the exam function has now it is 1.36 Erlangs, or 27%. The rest is the headroom that
+absorbs requests arriving at the same moment.
 
 A naive Little's law calculation (`throughput = concurrency / service time`) gives
 a genuine upper bound, but it assumes perfectly smooth arrivals, so it is
@@ -69,6 +70,9 @@ assumed), written before the run: `evidence/week3/after/model-prediction.json`.
 
 ## 4. Procedure
 
+`scripts/run-week3.sh` does all of this in the lab, from the deployment to the bill,
+and writes every step to `evidence/week3/after/`. The single steps:
+
 ### Prerequisites
 
 ```bash
@@ -100,9 +104,10 @@ tokens cached in `load-tests/tokens.json`.
 SWEEP=1 RUN_TIME=5m bash load-tests/run-load-test.sh
 ```
 
-Runs 200, then 500, then 1,000 simulated users, five minutes each, with a
-60-second cooldown so the grading queue drains between steps. Each run writes
-CSV, an HTML report, a log, and a CloudWatch snapshot. `WARM=1` starts every
+Runs 200, then 500, then 1,000 simulated users, five minutes each. Every run starts
+on a full minute and is followed by two minutes in which the grading queue drains
+and CloudWatch catches up. Each run writes CSV, an HTML report, a log, and a
+CloudWatch snapshot. `WARM=1` starts every
 Lambda instance before the run, and `LABEL=warm` puts the word in the file names.
 
 Single run instead:
@@ -111,7 +116,7 @@ Single run instead:
 USERS=300 SPAWN_RATE=30 RUN_TIME=5m bash load-tests/run-load-test.sh
 ```
 
-**Cost:** about $0.17 for the full sweep (`docs/cost-estimation.md` section 5).
+**Cost:** $0.22 for the full sweep on 2026-12-23 (`docs/cost-estimation.md` section 5).
 Agree this before running it.
 
 ### Step 3 — collect both sides of the story
@@ -129,11 +134,10 @@ apart.
 
 ### Step 4 — refine the model
 
-Replace the assumed service times in `ServiceModel` inside
-`load-tests/concurrency_model.py` with the measured CloudWatch `Duration`, then
-re-run it. If the refined model still disagrees with the measurement, something
-in the system is not what the model assumes — and finding out what is the
-interesting part of the exercise.
+Add the run to `MEASURED_RUNS` in `load-tests/concurrency_model.py`, put the
+measured CloudWatch `Duration` into `SERVICE`, and run it with `--compare`. A
+difference above 5% means that the system or the load script does something the
+model does not know about; that is how the missing waits of section 3 were found.
 
 ## 5. What to measure
 
@@ -213,8 +217,8 @@ What it showed:
 
 * **The lab session expires mid-test.** Credentials last hours; run the sweep
   early in a session.
-* **`tokens.json` goes stale.** The JWTs last one hour. Re-seed before a long
-  sweep, or 401s will swamp the results.
+* **`tokens.json` goes stale.** The JWTs last one hour. `seed_users.py
+  --reuse-tokens` refuses to prepare a run that would outlive them; seed again.
 * **The attempt limit distorts the test.** With `maxAttempts: 1` every student is
   used up within minutes and the rest of the run only measures
   `ATTEMPT_LIMIT_REACHED`. `seed_users.py` therefore creates exams with 10

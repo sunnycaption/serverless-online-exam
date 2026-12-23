@@ -58,7 +58,7 @@ thấy bản báo cáo nháp có ba nhận định sai. Mục tiêu là sửa ng
 3. **Rút ngắn thời gian giữ slot:** submissions 1.024 MB, auth 1.769 MB (1 vCPU); nạp `boto3` và
    khoá JWT lúc khởi động thay vì trong request đầu.
 4. **Throttle route:** 20 req/s, burst 5 cho mỗi route start, submit, results. Tổng 60 req/s thấp
-   hơn trần của 5 Lambda (ít nhất 67 req/s, với 74 ms mỗi request ở 256 MB). Ban đầu định đặt 12
+   hơn trần của 5 Lambda (ít nhất 64 req/s, với 78 ms mỗi request ở 256 MB). Ban đầu định đặt 12
    req/s và burst 2; mô hình cho thấy mức đó từ chối 25% request ở 200 user dù Lambda còn rảnh, và
    làm 1.000 user nộp được ít hơn 40% số bài.
 5. **Bộ đo:** thời gian chấm lấy từ `submittedAt` và `gradedAt` của server; client nộp bài gặp 429

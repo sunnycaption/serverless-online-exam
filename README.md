@@ -29,7 +29,7 @@ been run, where the output is, and what is still open.
 | [`docs/security.md`](docs/security.md) | 15 JWT attacks and their controls, passwords, validation, anti-cheating, residual risks |
 | [`docs/dynamodb-design.md`](docs/dynamodb-design.md) | Access patterns, why four tables, index projections |
 | [`docs/load-test-plan.md`](docs/load-test-plan.md) | Capacity model, procedure, measured results |
-| [`docs/cost-estimation.md`](docs/cost-estimation.md) | Verified unit prices, cost at 200 to 10,000 students, load-test cost |
+| [`docs/cost-estimation.md`](docs/cost-estimation.md) | Unit prices, cost at 200 to 1,000,000 students, cost of the load tests, actual bill |
 | [`docs/deployment-guide.md`](docs/deployment-guide.md) | How to deploy, demonstrate, troubleshoot and clean up |
 | [`docs/environment-setup.md`](docs/environment-setup.md) | Tool installation, Learner Lab credentials |
 | [`docs/docker-guide.md`](docs/docker-guide.md) | Container usage, and why not LocalStack |
@@ -67,7 +67,7 @@ API Gateway REST  -- stage limit 100 req/s; start, submit, results 20 req/s each
 
 | Layer | Choice | Note |
 |---|---|---|
-| API | API Gateway **REST** | REST, not HTTP API, because stage throttling is required |
+| API | API Gateway **REST** | REST, not HTTP API, which cannot turn its own 500 into a 429 |
 | Compute | Lambda, Python 3.12 | **no layers, no VPC**; the five functions share the 10 instances the lab allows |
 | Data | DynamoDB on-demand, 4 tables, 3 GSIs | SSE, TTL on submissions |
 | Queue | SQS + dead-letter queue | `maxReceiveCount: 3`, partial batch failure |
@@ -75,7 +75,7 @@ API Gateway REST  -- stage limit 100 req/s; start, submit, results 20 req/s each
 | Monitoring | CloudWatch + SNS | 12 alarms, 1 dashboard |
 | IaC | **plain CloudFormation** | no SAM CLI needed; creates no IAM resources |
 | Auth | self-implemented JWT HS256 | no Cognito; stdlib `hmac` only |
-| Tests | pytest | 318 tests run offline, 14 against a live stack |
+| Tests | pytest | 324 tests run offline, 14 against a live stack |
 | Load | Locust | plus a capacity model checked against every measured run |
 
 **Zero runtime dependencies.** The functions import only the Python standard
@@ -183,9 +183,9 @@ docker compose run --rm validate
 * **Watching the system costs more than using it.** From 17 to 23 December
   CloudWatch made up $0.83 of the $0.98 that Cost Explorer showed. One graded paper
   costs $0.000026.
-* **More Lambda memory is free for CPU-bound work.** PBKDF2 at 210,000 iterations
-  takes about 32 ms on a full core, and the GB-seconds stay the same as memory
-  rises, so login gets faster at the same price.
+* **More Lambda memory is free for CPU-bound work.** A login took 388 ms with 512 MB,
+  nearly all of it PBKDF2. The GB-seconds stay the same as memory rises, so with
+  1,769 MB it should take about 112 ms at the same price.
 
 The changes that follow from the measurements of 23 December (429 when Lambda is
 full, 10 instances in total, faster start) are tested offline and not yet measured on

@@ -219,6 +219,9 @@ cost of that choice: an integration that is really misconfigured now shows as 42
 as well. Validator rule 12 blocks the known mistake before deployment, and
 `infra/verify.sh` expects exact status codes.
 
+Any other error of API Gateway itself keeps its status and names its type in the same
+format, for example `{"error":{"code":"INTEGRATION_TIMEOUT", ...}}` with a 504.
+
 **Why the route limits are not enough.** AWS applies them on a best-effort basis.
 In the 200-user run of 2026-12-23, 20 simultaneous requests passed a burst limit
 of 3. They reduce the load on Lambda; the gateway response is what guarantees that
