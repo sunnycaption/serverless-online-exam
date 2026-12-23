@@ -1,0 +1,18 @@
+== Cost Explorer, usage before lab credits, USD | 2026-12-23T13:16:11Z | account 471211072836 | us-east-1 | commit f2ca87d
+2026-12-17	0.2598734766
+2026-12-18	0.135485153
+2026-12-19	0.135485153
+2026-12-20	0.135485153
+2026-12-21	0.135485153
+2026-12-22	0.135485153
+2026-12-23	0.0395161277
+--- by service ---
+AWS CloudFormation	0
+AWS Key Management Service	0.001224
+AWS Lambda	0
+Amazon API Gateway	0.129017
+Amazon DynamoDB	0.0195951875
+Amazon Simple Notification Service	0
+Amazon Simple Queue Service	0
+Amazon Simple Storage Service	0.0002707321
+AmazonCloudWatch	0.8267084497

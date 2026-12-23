@@ -132,3 +132,16 @@ integration `httpMethod: GET` on Learner Lab. A: the validator blocks it.
 B/B2: deployed anyway (validator skipped in the lab copy only), the routes
 return 500 and verify.sh fails 2 checks. C: back to POST, deploy.sh and
 verify.sh 14/14, stack outputs.
+
+## Week 3 (`week3/`, Learner Lab, 2026-12-23)
+
+- `01`-`12`: the runs the report uses, each with account, region, UTC time and commit.
+- `load/`: per load level (u200, u500, u1000) the Locust `_stats.csv`, `_failures.csv`,
+  `_stats_history.csv`, HTML report, and `-cloudwatch.json` for the same window (UTC).
+  The u200 window also contains the last registrations of the seeding step, so its
+  API Gateway request count is higher than Locust's; Lambda figures are not affected.
+- `before-trigger-fix/`: the grading trigger was Disabled; verify.sh printed [FAIL]
+  but counted 0 failures. A test account's token is redacted in the traceback.
+- `discarded/`: earlier attempts (rejected route path, stage limit not applied, and a
+  sweep stopped because its students would have run out of attempts).
+- Re-check the cost without AWS: `python scripts/measured_cost.py evidence/week3/load`

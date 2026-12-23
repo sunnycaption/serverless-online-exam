@@ -1,0 +1,72 @@
+== integration tests | 2026-12-23T12:29:20Z | account 471211072836 | us-east-1 | commit 68072de
+============================= test session starts ==============================
+platform linux -- Python 3.11.9, pytest-9.2.0, pluggy-1.7.0 -- /usr/local/bin/python3.11
+cachedir: .pytest_cache
+rootdir: /mnt/vocwork2/work/eee_W_7438899/asn6036345_1/asn6036346_1/work/serverless-online-exam
+plugins: locust-2.48.0, anyio-3.7.0
+collecting ... collected 14 items
+
+tests/integration/test_live_api.py::test_unauthenticated_request_is_rejected PASSED [  7%]
+tests/integration/test_live_api.py::test_tampered_token_is_rejected PASSED [ 14%]
+tests/integration/test_live_api.py::test_garbage_token_is_rejected PASSED [ 21%]
+tests/integration/test_live_api.py::test_invalid_input_is_rejected_with_400 PASSED [ 28%]
+tests/integration/test_live_api.py::test_duplicate_registration_conflicts PASSED [ 35%]
+tests/integration/test_live_api.py::test_wrong_password_is_401 PASSED    [ 42%]
+tests/integration/test_live_api.py::test_student_cannot_create_an_exam PASSED [ 50%]
+tests/integration/test_live_api.py::test_security_headers_are_returned PASSED [ 57%]
+tests/integration/test_live_api.py::test_full_exam_lifecycle PASSED      [ 64%]
+tests/integration/test_live_api.py::test_student_cannot_read_another_students_result PASSED [ 71%]
+tests/integration/test_live_api.py::test_csv_export PASSED               [ 78%]
+tests/integration/test_live_api.py::test_throttling_returns_429_under_a_burst FAILED [ 85%]
+tests/integration/test_live_api.py::test_admin_registration_rejects_a_wrong_code PASSED [ 92%]
+tests/integration/test_live_api.py::test_admin_role_cannot_be_self_assigned_without_a_code PASSED [100%]
+
+=================================== FAILURES ===================================
+__________________ test_throttling_returns_429_under_a_burst ___________________
+
+    def test_throttling_returns_429_under_a_burst():
+        """120 requests, 40 at a time, to POST /exams/{id}/start. The route throttle
+        must answer the excess with 429. What it lets through reaches Lambda and gets
+        401 (no token). A 500 means the 10 Lambda slots ran out first, which is the
+        failure the route throttle exists to prevent."""
+        from concurrent.futures import ThreadPoolExecutor
+    
+        def hit(_):
+            return requests.post("%s/exams/x/start" % BASE_URL, json={}, timeout=TIMEOUT)
+    
+        with ThreadPoolExecutor(max_workers=40) as pool:
+            responses = list(pool.map(hit, range(120)))
+        statuses = [r.status_code for r in responses]
+        gateway_429 = [r for r in responses
+                       if r.status_code == 429 and "Too Many Requests" in r.text]
+        counts = {status: statuses.count(status) for status in sorted(set(statuses))}
+        print("status counts: %s" % counts)
+        assert gateway_429, "no 429 from API Gateway: route throttle not in force"
+>       assert set(statuses) <= {401, 429}, counts
+E       AssertionError: {401: 47, 429: 67, 500: 6}
+E       assert {401, 429, 500} <= {401, 429}
+E         
+E         Extra items in the left set:
+E         500
+
+tests/integration/test_live_api.py:216: AssertionError
+----------------------------- Captured stdout call -----------------------------
+status counts: {401: 47, 429: 67, 500: 6}
+==================================== PASSES ====================================
+=========================== short test summary info ============================
+PASSED tests/integration/test_live_api.py::test_unauthenticated_request_is_rejected
+PASSED tests/integration/test_live_api.py::test_tampered_token_is_rejected
+PASSED tests/integration/test_live_api.py::test_garbage_token_is_rejected
+PASSED tests/integration/test_live_api.py::test_invalid_input_is_rejected_with_400
+PASSED tests/integration/test_live_api.py::test_duplicate_registration_conflicts
+PASSED tests/integration/test_live_api.py::test_wrong_password_is_401
+PASSED tests/integration/test_live_api.py::test_student_cannot_create_an_exam
+PASSED tests/integration/test_live_api.py::test_security_headers_are_returned
+PASSED tests/integration/test_live_api.py::test_full_exam_lifecycle
+PASSED tests/integration/test_live_api.py::test_student_cannot_read_another_students_result
+PASSED tests/integration/test_live_api.py::test_csv_export
+PASSED tests/integration/test_live_api.py::test_admin_registration_rejects_a_wrong_code
+PASSED tests/integration/test_live_api.py::test_admin_role_cannot_be_self_assigned_without_a_code
+FAILED tests/integration/test_live_api.py::test_throttling_returns_429_under_a_burst
+======================== 1 failed, 13 passed in 41.52s =========================
+pytest exit: 1

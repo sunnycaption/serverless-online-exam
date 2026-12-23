@@ -1,0 +1,53 @@
+== seed 1050 students | 2026-12-23T12:31:28Z | account 471211072836 | us-east-1 | commit 68072de
+Seeding against https://x7wzhpgslf.execute-api.us-east-1.amazonaws.com/dev
+Created and published exam ex_7c39e339b9b540a4956917b04960249a with 20 questions
+Creating 1050 students at concurrency 4 ...
+  25/1050  ok=25 failed=0  9s
+  50/1050  ok=50 failed=0  15s
+  75/1050  ok=75 failed=0  22s
+  100/1050  ok=100 failed=0  29s
+  125/1050  ok=125 failed=0  35s
+  150/1050  ok=150 failed=0  42s
+  175/1050  ok=175 failed=0  49s
+  200/1050  ok=200 failed=0  55s
+  225/1050  ok=225 failed=0  62s
+  250/1050  ok=250 failed=0  69s
+  275/1050  ok=275 failed=0  75s
+  300/1050  ok=300 failed=0  82s
+  325/1050  ok=325 failed=0  88s
+  350/1050  ok=350 failed=0  95s
+  375/1050  ok=375 failed=0  102s
+  400/1050  ok=400 failed=0  108s
+  425/1050  ok=425 failed=0  115s
+  450/1050  ok=450 failed=0  122s
+  475/1050  ok=475 failed=0  128s
+  500/1050  ok=500 failed=0  135s
+  525/1050  ok=525 failed=0  142s
+  550/1050  ok=550 failed=0  148s
+  575/1050  ok=575 failed=0  155s
+  600/1050  ok=600 failed=0  162s
+  625/1050  ok=625 failed=0  168s
+  650/1050  ok=650 failed=0  175s
+  675/1050  ok=675 failed=0  181s
+  700/1050  ok=700 failed=0  188s
+  725/1050  ok=725 failed=0  195s
+  750/1050  ok=750 failed=0  201s
+  775/1050  ok=775 failed=0  208s
+  800/1050  ok=800 failed=0  215s
+  825/1050  ok=825 failed=0  222s
+  850/1050  ok=850 failed=0  228s
+  875/1050  ok=875 failed=0  234s
+  900/1050  ok=900 failed=0  241s
+  925/1050  ok=925 failed=0  248s
+  950/1050  ok=950 failed=0  255s
+  975/1050  ok=975 failed=0  261s
+  1000/1050  ok=1000 failed=0  268s
+  1025/1050  ok=1025 failed=0  275s
+  1050/1050  ok=1050 failed=0  281s
+
+Wrote 1050 tokens to /mnt/vocwork2/work/eee_W_7438899/asn6036345_1/asn6036346_1/work/serverless-online-exam/load-tests/tokens.json
+
+Now run:
+  export EXAM_ID=ex_7c39e339b9b540a4956917b04960249a
+  bash load-tests/run-load-test.sh
+seed exit: 0

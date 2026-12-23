@@ -1,0 +1,91 @@
+== deploy.sh (attempt 2) | 2026-12-23T11:38:50Z | account 471211072836 | us-east-1 | commit 66f0152
+
+=== Preflight ===
+aws-cli/2.1.11 Python/3.7.3 Linux/4.4.0-210-generic exe/x86_64.ubuntu.16 prompt/off
+Region us-east-1 is allowed by the assignment.
+Account:  471211072836
+Identity: arn:aws:sts::471211072836:assumed-role/voclabs/user5762830=24110059@student.hcmute.edu.vn
+Region:   us-east-1
+Stack:    serverless-online-exam-dev
+Time:     2026-12-23T11:38:53Z (UTC)
+
+=== Locating LabRole ===
+Found: arn:aws:iam::471211072836:role/LabRole
+
+=== Validating the template ===
+========================================================================
+CloudFormation template validation: infra/template-week1.yaml
+========================================================================
+  note    parsed 41 resources, 23 parameters, 15 outputs
+  note    visibility timeout 180s is 6x the worker timeout 30s
+  note    cross-checked 12 API routes against the handlers
+
+All checks passed.
+aws cloudformation validate-template: OK
+
+=== JWT signing key ===
+Reusing the existing SecureString at /serverless-online-exam/dev/jwt-secret
+Read-back with decryption: OK
+
+=== Administrator registration code ===
+Reusing the existing code at /serverless-online-exam/dev/admin-code
+Retrieve it when you need to create the admin account:
+  aws ssm get-parameter --name /serverless-online-exam/dev/admin-code --with-decryption --query Parameter.Value --output text
+
+=== Building deployment packages ===
+  built auth.zip      21730 bytes
+  built exams.zip     20951 bytes
+  built submissions.zip  23382 bytes
+  built grading.zip   22188 bytes
+  built reports.zip   21428 bytes
+Packages are in /mnt/vocwork2/work/eee_W_7438899/asn6036345_1/asn6036346_1/work/serverless-online-exam/build
+
+=== Code bucket serverless-online-exam-code-471211072836-us-east-1 ===
+Bucket already exists.
+
+=== Uploading function code ===
+  auth         -> code/dev/auth-3c8115771146911c.zip
+  exams        -> code/dev/exams-8608a5490a4c85c6.zip
+  submissions  -> code/dev/submissions-7ff48a4006389134.zip
+  grading      -> code/dev/grading-4dc6c9d1cdad148e.zip
+  reports      -> code/dev/reports-9ce145bd22cd6323.zip
+
+=== Deploying stack serverless-online-exam-dev ===
+
+Waiting for changeset to be created..
+Waiting for stack create/update to complete
+Successfully created/updated stack - serverless-online-exam-dev
+
+=== Redeploying the API stage ===
+Stage dev now serves the current definition.
+
+=== Stack outputs ===
+-----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+|                                                                                                DescribeStacks                                                                                                 |
++----------------------------+----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+
+|  AdminRegistrationStatus   |  Gated by the SSM SecureString /serverless-online-exam/dev/admin-code. Read it with: aws ssm get-parameter --name /serverless-online-exam/dev/admin-code --with-decryption       |
+|  UsersTableName            |  serverless-online-exam-dev-users                                                                                                                                                |
+|  RestApiId                 |  x7wzhpgslf                                                                                                                                                                      |
+|  SubmissionsTableName      |  serverless-online-exam-dev-submissions                                                                                                                                          |
+|  AlertEmailStatus          |  No AlertEmail given, so no email subscription was created.                                                                                                                      |
+|  GradingQueueUrl           |  https://sqs.us-east-1.amazonaws.com/471211072836/serverless-online-exam-dev-grading                                                                                             |
+|  ReportsBucketName         |  serverless-online-exam-dev-reports-471211072836                                                                                                                                 |
+|  ExamsTableName            |  serverless-online-exam-dev-exams                                                                                                                                                |
+|  AlertsTopicArn            |  arn:aws:sns:us-east-1:471211072836:serverless-online-exam-dev-alerts                                                                                                            |
+|  ApiBaseUrl                |  https://x7wzhpgslf.execute-api.us-east-1.amazonaws.com/dev                                                                                                                      |
+|  GradingDlqUrl             |  https://sqs.us-east-1.amazonaws.com/471211072836/serverless-online-exam-dev-grading-dlq                                                                                         |
+|  ReservedConcurrencySummary|  auth=5 exams=5 submissions=10 grading=5 reports=2                                                                                                                               |
+|  QuestionsTableName        |  serverless-online-exam-dev-questions                                                                                                                                            |
+|  DashboardUrl              |  https://us-east-1.console.aws.amazon.com/cloudwatch/home?region=us-east-1#dashboards:name=serverless-online-exam-dev                                                            |
+|  FunctionNames             |  serverless-online-exam-dev-auth,serverless-online-exam-dev-exams,serverless-online-exam-dev-submissions,serverless-online-exam-dev-grading,serverless-online-exam-dev-reports   |
++----------------------------+----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+
+
+Deployed at 2026-12-23T11:39:53Z UTC
+Account 471211072836 / region us-east-1
+
+Next steps:
+  export API_BASE_URL="https://x7wzhpgslf.execute-api.us-east-1.amazonaws.com/dev"
+  ./infra/verify.sh
+  pytest tests/integration -v
+
+deploy exit: 0

@@ -1,0 +1,30 @@
+== measured against the model | 2026-12-23T13:15:21Z | account 471211072836 | us-east-1 | commit f2ca87d
+====================================================================================================
+ Load test results from evidence/week3/load
+====================================================================================================
+  users      requests   req/s      peak r/s   429s       throttle%  p50ms      p95ms      p99ms      fail%      
+  ------------------------------------------------------------------------------------------------
+  200        3330       11.13      22.2       0          0.0        160        210        300        4.14       
+  500        8383       27.97      55.0       367        4.38       160        210        290        1.74       
+  1000       17183      57.33      109.9      1882       10.95      160        230        310        1.87       
+
+Per-endpoint detail:
+
+  200 users (u200-20261223T123615Z)
+    GET /results/{id}               1056 req    3.53 r/s  p50   100 ms  p95   130 ms
+    POST /exams/{id}/start          1261 req    4.21 r/s  p50   180 ms  p95   280 ms
+    POST /exams/{id}/submit         1013 req    3.39 r/s  p50   160 ms  p95   190 ms
+
+  500 users (u500-20261223T124325Z)
+    GET /results/{id}               2514 req    8.39 r/s  p50   100 ms  p95   130 ms
+    POST /exams/{id}/start          3312 req   11.05 r/s  p50   180 ms  p95   230 ms
+    POST /exams/{id}/submit         2557 req    8.53 r/s  p50   160 ms  p95   190 ms
+
+  1000 users (u1000-20261223T125036Z)
+    GET /results/{id}               4599 req   15.34 r/s  p50   110 ms  p95   130 ms
+    POST /exams/{id}/start          7567 req   25.25 r/s  p50   170 ms  p95   260 ms
+    POST /exams/{id}/submit         5017 req   16.74 r/s  p50   160 ms  p95   190 ms
+
+Remember to attach, for each run: the Locust HTML report, the CloudWatch
+dashboard screenshot showing Throttles and ConcurrentExecutions, and the
+queue's ApproximateAgeOfOldestMessage chart.

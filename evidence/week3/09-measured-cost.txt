@@ -1,0 +1,11 @@
+== measured cost | 2026-12-23T13:18:50Z | account 471211072836 | us-east-1 | commit 9056900
+users   papers   API Gateway  Lambda       DynamoDB     SQS          total      per paper
+200     1013     $0.01381     $0.00224     $0.01239     $0.00049     $0.0289    $0.000029
+500     2560     $0.02937     $0.00524     $0.02885     $0.00123     $0.0647    $0.000025
+1000    4770     $0.06018     $0.00981     $0.05387     $0.00229     $0.1261    $0.000026
+all     8343     total $0.2198, $0.000026 per paper
+
+At that cost per paper (request charges only; 12 alarms add $1.20 a month):
+     1000 papers  $0.03
+    10000 papers  $0.26
+   100000 papers  $2.63

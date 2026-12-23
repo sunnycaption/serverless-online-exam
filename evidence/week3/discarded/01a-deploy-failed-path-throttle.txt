@@ -1,0 +1,61 @@
+== deploy.sh | 2026-12-23T11:35:49Z | account 471211072836 | us-east-1 | commit 45f8c5f
+
+=== Preflight ===
+aws-cli/2.1.11 Python/3.7.3 Linux/4.4.0-210-generic exe/x86_64.ubuntu.16 prompt/off
+Region us-east-1 is allowed by the assignment.
+Account:  471211072836
+Identity: arn:aws:sts::471211072836:assumed-role/voclabs/user5762830=24110059@student.hcmute.edu.vn
+Region:   us-east-1
+Stack:    serverless-online-exam-dev
+Time:     2026-12-23T11:35:52Z (UTC)
+
+=== Locating LabRole ===
+Found: arn:aws:iam::471211072836:role/LabRole
+
+=== Validating the template ===
+========================================================================
+CloudFormation template validation: infra/template-week1.yaml
+========================================================================
+  note    parsed 41 resources, 25 parameters, 15 outputs
+  note    visibility timeout 180s is 6x the worker timeout 30s
+  note    cross-checked 12 API routes against the handlers
+
+All checks passed.
+aws cloudformation validate-template: OK
+
+=== JWT signing key ===
+Reusing the existing SecureString at /serverless-online-exam/dev/jwt-secret
+Read-back with decryption: OK
+
+=== Administrator registration code ===
+Reusing the existing code at /serverless-online-exam/dev/admin-code
+Retrieve it when you need to create the admin account:
+  aws ssm get-parameter --name /serverless-online-exam/dev/admin-code --with-decryption --query Parameter.Value --output text
+
+=== Building deployment packages ===
+  built auth.zip      21730 bytes
+  built exams.zip     20951 bytes
+  built submissions.zip  23382 bytes
+  built grading.zip   22188 bytes
+  built reports.zip   21428 bytes
+Packages are in /mnt/vocwork2/work/eee_W_7438899/asn6036345_1/asn6036346_1/work/serverless-online-exam/build
+
+=== Code bucket serverless-online-exam-code-471211072836-us-east-1 ===
+Bucket already exists.
+
+=== Uploading function code ===
+  auth         -> code/dev/auth-9e13a8316c367ede.zip
+  exams        -> code/dev/exams-5fecca9ed32dafc8.zip
+  submissions  -> code/dev/submissions-59e88bade47b997d.zip
+  grading      -> code/dev/grading-ea606bd3f5d3cf48.zip
+  reports      -> code/dev/reports-4895678c7e0e5152.zip
+
+=== Deploying stack serverless-online-exam-dev ===
+
+Waiting for changeset to be created..
+Waiting for stack create/update to complete
+
+Failed to create/update the stack. Run the following command
+to fetch the list of events leading up to the failure
+aws cloudformation describe-stack-events --stack-name serverless-online-exam-dev
+deploy exit: 255

@@ -54,7 +54,7 @@ def main(directory):
     papers = sum(run[1] for run in runs)
     cost = sum(sum(run[2].values()) for run in runs)
     print("all     %-8d total $%.4f, $%.6f per paper" % (papers, cost, cost / papers))
-    print("\nAt that cost per paper (request charges only; 12 alarms add $1.20 a month):")
+    print("\nAt that cost per paper (request charges only; 12 alarms and the dashboard add $4.20 a month):")
     for students in (1000, 10000, 100000):
         print("  %7d papers  $%.2f" % (students, students * cost / papers))
 

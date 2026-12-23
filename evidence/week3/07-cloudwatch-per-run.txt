@@ -1,0 +1,97 @@
+== CloudWatch per run, exact windows | 2026-12-23T13:18:34Z | account 471211072836 | us-east-1 | commit 9056900
+##### u200-20261223T123615Z-cloudwatch.json
+==============================================================================
+ CloudWatch, 8 minutes, region us-east-1
+ Window: 12:35:17 to 12:43:17 UTC
+==============================================================================
+
+ Submissions function (reserved concurrency 10)
+  invocations                              3192.0
+  THROTTLES                                138.0
+  errors                                   0.0
+  peak concurrent executions               10.0
+  mean duration                            90.09 ms
+  p95 duration                             121.62 ms
+
+ API Gateway
+  requests                                 3946.0
+  4XX (includes 429 from the stage throttle) 1.0
+  5XX                                      138.0
+  p95 latency                              440.32 ms
+
+ Grading
+  worker invocations                       200.0
+  worker errors                            0.0
+  worker throttles                         0.0
+  messages queued                          1013.0
+  worst queue backlog                      10.0 s
+  DEAD LETTERS                             0.0
+
+ Server-side throttle rate for the submissions function:
+   138 throttled of 3330 offered = 4.14%
+
+ Wrote evidence/week3/load/u200-20261223T123615Z-cloudwatch.json
+##### u500-20261223T124325Z-cloudwatch.json
+==============================================================================
+ CloudWatch, 8 minutes, region us-east-1
+ Window: 12:42:26 to 12:50:26 UTC
+==============================================================================
+
+ Submissions function (reserved concurrency 10)
+  invocations                              7874.0
+  THROTTLES                                146.0
+  errors                                   0.0
+  peak concurrent executions               10.0
+  mean duration                            83.35 ms
+  p95 duration                             115.71 ms
+
+ API Gateway
+  requests                                 8392.0
+  4XX (includes 429 from the stage throttle) 368.0
+  5XX                                      146.0
+  p95 latency                              126.27 ms
+
+ Grading
+  worker invocations                       306.0
+  worker errors                            0.0
+  worker throttles                         0.0
+  messages queued                          2560.0
+  worst queue backlog                      6.0 s
+  DEAD LETTERS                             0.0
+
+ Server-side throttle rate for the submissions function:
+   146 throttled of 8020 offered = 1.82%
+
+ Wrote evidence/week3/load/u500-20261223T124325Z-cloudwatch.json
+##### u1000-20261223T125036Z-cloudwatch.json
+==============================================================================
+ CloudWatch, 8 minutes, region us-east-1
+ Window: 12:49:37 to 12:57:37 UTC
+==============================================================================
+
+ Submissions function (reserved concurrency 10)
+  invocations                              14985.0
+  THROTTLES                                322.0
+  errors                                   0.0
+  peak concurrent executions               10.0
+  mean duration                            80.31 ms
+  p95 duration                             116.66 ms
+
+ API Gateway
+  requests                                 17194.0
+  4XX (includes 429 from the stage throttle) 2058.0
+  5XX                                      322.0
+  p95 latency                              127.94 ms
+
+ Grading
+  worker invocations                       484.0
+  worker errors                            0.0
+  worker throttles                         0.0
+  messages queued                          4770.0
+  worst queue backlog                      4.0 s
+  DEAD LETTERS                             0.0
+
+ Server-side throttle rate for the submissions function:
+   322 throttled of 15307 offered = 2.10%
+
+ Wrote evidence/week3/load/u1000-20261223T125036Z-cloudwatch.json

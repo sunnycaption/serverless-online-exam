@@ -1,0 +1,4 @@
+== 3 bursts of 120 POST /start, 40 in parallel, no token | 2026-12-23T12:29:04Z | account 471211072836 | us-east-1 | commit 68072de
+burst 1:      35 401      55 429      30 500 
+burst 2:      69 401      51 429 
+burst 3:      69 401      51 429 

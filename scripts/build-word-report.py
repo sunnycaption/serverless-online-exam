@@ -1,0 +1,78 @@
+#!/usr/bin/env python3
+"""Dựng báo cáo tuần từ markdown sang Word, gồm bảng và ảnh ![chú thích](đường dẫn).
+
+Chạy:  python scripts/build-word-report.py docs/bao-cao-tuan-3.md baocaotuan3.docx
+(cần python-docx)
+"""
+import pathlib
+import re
+import sys
+
+from docx import Document
+from docx.enum.text import WD_ALIGN_PARAGRAPH
+from docx.shared import Cm, Pt
+
+
+def inline(p, text):
+    """**đậm**, *nghiêng* và `mã` trong một dòng markdown."""
+    for part in re.split(r"(\*\*[^*]+\*\*|\*[^*]+\*|`[^`]+`)", text):
+        if part.startswith("**"):
+            p.add_run(part[2:-2]).bold = True
+        elif part.startswith("*"):
+            p.add_run(part[1:-1]).italic = True
+        elif part.startswith("`"):
+            run = p.add_run(part[1:-1])
+            run.font.name = "Consolas"
+            run.font.size = Pt(11)
+        elif part:
+            p.add_run(part)
+
+
+def build(source, out):
+    doc = Document()
+    doc.styles["Normal"].font.name = "Times New Roman"
+    doc.styles["Normal"].font.size = Pt(13)
+    for section in doc.sections:
+        section.left_margin = section.right_margin = Cm(2)
+
+    table = None
+    for line in source.read_text(encoding="utf-8").splitlines():
+        if line.startswith("|"):
+            cells = [cell.strip() for cell in line.strip("|").split("|")]
+            if set("".join(cells)) <= set("-: "):
+                continue
+            header = table is None
+            if header:
+                table = doc.add_table(rows=0, cols=len(cells))
+                table.style = "Table Grid"
+            for cell, text in zip(table.add_row().cells, cells):
+                inline(cell.paragraphs[0], "**%s**" % text if header else text)
+            continue
+        if table is not None:
+            table = None
+            doc.add_paragraph()
+
+        image = re.match(r"!\[(.+)\]\((.+)\)$", line)
+        heading = re.match(r"(#+) (.+)", line)
+        bullet = re.match(r"( *)- (.+)", line)
+        if image:
+            doc.add_picture(str(source.parent / image.group(2)), width=Cm(17))
+            doc.paragraphs[-1].paragraph_format.keep_with_next = True
+            caption = doc.add_paragraph()
+            caption.alignment = WD_ALIGN_PARAGRAPH.CENTER
+            caption.add_run(image.group(1)).italic = True
+        elif heading:
+            doc.add_heading(heading.group(2), len(heading.group(1)) - 1)
+        elif bullet or re.match(r"\d+\. ", line):
+            p = doc.add_paragraph()
+            p.paragraph_format.left_indent = Cm(0.6 + (len(bullet.group(1)) * 0.4 if bullet else 0))
+            p.paragraph_format.first_line_indent = Cm(-0.5)
+            inline(p, line.strip())
+        elif line.strip():
+            inline(doc.add_paragraph(), line)
+    doc.save(out)
+    print("wrote %s: %d images, %d tables" % (out, len(doc.inline_shapes), len(doc.tables)))
+
+
+if __name__ == "__main__":
+    build(pathlib.Path(sys.argv[1]), sys.argv[2])
