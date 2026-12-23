@@ -212,6 +212,10 @@ What it showed:
 5. The "grading latency" that locust printed (p95 14.7 s) was its own pause before
    the first poll. The time from submitted to graded was not measured that day.
 6. The functions together could reach 15 instances, 5 more than the lab allows.
+7. At 1,000 users `stats.csv` counts 5,017 submits but only 4,768 papers. The others
+   were 65 times 500, 9 times 429 and 175 times 409 "already submitted": every pass
+   takes the next of 1,050 accounts, so two users sometimes hold the same one. API
+   Gateway agrees: 2,058 4XX = 1,882 + 175 + 1 from preparing the exam.
 
 ## 8. Pitfalls
 
