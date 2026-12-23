@@ -36,7 +36,10 @@ pytestmark = pytest.mark.skipif(
 @pytest.fixture(scope="module")
 def deploy_run(tmp_path_factory):
     """Run deploy.sh once with a mock CLI; return its output and the call log."""
-    work = tmp_path_factory.mktemp("deploy")
+    return run_deploy(tmp_path_factory.mktemp("deploy"), alert_email="student@example.com")
+
+
+def run_deploy(work, alert_email):
     log = work / "calls.jsonl"
     bindir = work / "bin"
     bindir.mkdir()
@@ -57,7 +60,7 @@ def deploy_run(tmp_path_factory):
         "MOCK_AWS_NO_BUCKET": "1",
         "AWS_REGION": "us-east-1",
         "OWNER_TAG": "24110059",
-        "ALERT_EMAIL": "student@example.com",
+        "ALERT_EMAIL": alert_email,
     })
     completed = subprocess.run(["bash", DEPLOY], cwd=ROOT, env=env,
                                capture_output=True, text=True, timeout=600)
@@ -133,6 +136,22 @@ def test_every_required_template_parameter_is_supplied(deploy_run):
     assert not (passed - declared), (
         "deploy.sh passes parameter(s) the template does not declare: %s"
         % sorted(passed - declared))
+
+
+def test_template_defaults_reach_an_existing_stack(deploy_run):
+    """`cloudformation deploy` keeps the old value of a parameter it is not given,
+    so a changed default in the template would silently have no effect."""
+    _, calls = deploy_run
+    overrides = _overrides(find(calls, "cloudformation", "deploy")[1])
+    assert overrides["SubmissionsReservedConcurrency"] == "5"
+    assert overrides["GradingReservedConcurrency"] == "2"
+    assert overrides["ApiThrottleRateLimit"] == "100"
+
+
+def test_alert_email_is_left_alone_when_not_given(tmp_path):
+    """Passing an empty AlertEmail would delete a subscription already confirmed."""
+    _, calls = run_deploy(tmp_path, alert_email="")
+    assert "AlertEmail" not in _overrides(find(calls, "cloudformation", "deploy")[1])
 
 
 def test_no_secret_is_ever_passed_on_a_command_line(deploy_run):

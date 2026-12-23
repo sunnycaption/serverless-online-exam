@@ -25,8 +25,8 @@ VALIDATOR = os.path.join(ROOT, "infra", "validate_template.py")
 # (name, original text, replacement, phrase the validator must print)
 MUTATIONS = [
     ("1. vuot gioi han concurrency (MaxValue 10 -> 50)",
-     "    Default: 10\n    MinValue: 1\n    MaxValue: 10\n",
-     "    Default: 10\n    MinValue: 1\n    MaxValue: 50\n",
+     "    Default: 5\n    MinValue: 1\n    MaxValue: 10\n",
+     "    Default: 5\n    MinValue: 1\n    MaxValue: 50\n",
      "above the limit of 10"),
     ("2. doi ten route /exams/{examId}/start -> /begin",
      "          /exams/{examId}/start:\n",
@@ -56,6 +56,10 @@ MUTATIONS = [
      "                  description: ok\n              x-amazon-apigateway-integration:\n"
      "                type: aws_proxy\n                httpMethod: GET\n",
      "must be POST"),
+    ("8. tong concurrency cua 5 function vuot 10 (grading 2 -> 3)",
+     "    Default: 2\n    MinValue: 1\n    MaxValue: 10\n",
+     "    Default: 3\n    MinValue: 1\n    MaxValue: 10\n",
+     "adds up to 11 across all functions"),
 ]
 
 

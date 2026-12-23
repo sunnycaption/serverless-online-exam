@@ -75,36 +75,38 @@ Parameters:
       an account with the admin role requires this code. If it is left empty,
       administrator registration is refused outright, which is the safe default.
 
+  # The Learner Lab allows 10 running Lambda instances for the whole account, so
+  # the five defaults below add up to exactly 10. The validator enforces the sum.
   SubmissionsReservedConcurrency:
     Type: Number
-    Default: 10
+    Default: 5
     MinValue: 1
     MaxValue: 10
     Description: >-
-      The assignment caps this at 10. This is the function the load test drives,
-      so this number is what produces the measured Throttles metric.
+      Half of the account's 10 instances. This is the function the load test
+      drives, so this number is what produces the measured Throttles metric.
 
   AuthReservedConcurrency:
     Type: Number
-    Default: 5
+    Default: 1
     MinValue: 1
     MaxValue: 10
 
   ExamsReservedConcurrency:
     Type: Number
-    Default: 5
+    Default: 1
     MinValue: 1
     MaxValue: 10
 
   GradingReservedConcurrency:
     Type: Number
-    Default: 5
+    Default: 2
     MinValue: 1
     MaxValue: 10
 
   ReportsReservedConcurrency:
     Type: Number
-    Default: 2
+    Default: 1
     MinValue: 1
     MaxValue: 10
 
@@ -491,18 +493,15 @@ Resources:
       Code:
         S3Bucket: !Ref CodeBucket
         S3Key: !Ref CodeKeyAuth
-      # 512 MB, not the 128 MB default. Lambda allocates CPU in proportion to
-      # memory (1,769 MB is one full vCPU), and PBKDF2 at 210,000 iterations is
-      # CPU bound, so doubling memory roughly halves the duration.
+      # 1,769 MB is one full vCPU: Lambda allocates CPU in proportion to memory.
+      # One instance serves every login, and PBKDF2 at 210,000 iterations is CPU
+      # bound, so the instance has to be fast.
       #
       # The precise consequence, which is easy to state wrongly: for the
-      # CPU-bound part the GB-second total is unchanged, because memory doubles
-      # while time halves. So 512 MB buys about 4x lower login latency at
-      # essentially the same compute cost as 128 MB. It is not free, however:
-      # the portion of the request spent waiting on DynamoDB does not shrink
-      # with more CPU, so that waiting time is billed at the higher memory
-      # rate. Measured figures are in docs/cost-estimation.md.
-      MemorySize: 512
+      # CPU-bound part the GB-second total is unchanged, because memory grows
+      # while time shrinks. It is not free, however: the time spent waiting on
+      # DynamoDB does not shrink, and it is billed at the higher memory rate.
+      MemorySize: 1769
       Timeout: 15
       ReservedConcurrentExecutions: !Ref AuthReservedConcurrency
       Environment:
@@ -563,9 +562,11 @@ Resources:
       Code:
         S3Bucket: !Ref CodeBucket
         S3Key: !Ref CodeKeySubmissions
-      MemorySize: 256
+      # The number of instances is capped, so the way to serve more students is to
+      # free each instance sooner. 256 MB is 1/7 vCPU: requests took 77 ms and the
+      # first one in a new instance about 4 s (measured 2026-12-23).
+      MemorySize: 1024
       Timeout: 15
-      # The load-tested path. Capped at 10 by the assignment.
       ReservedConcurrentExecutions: !Ref SubmissionsReservedConcurrency
       Environment:
         Variables:
@@ -657,6 +658,11 @@ Resources:
       MaximumBatchingWindowInSeconds: 5
       FunctionResponseTypes:
         - ReportBatchItemFailures
+      # Same as the grading function's instances. Without it SQS starts with more
+      # batches than can run; the refused ones count as failed receives and land
+      # in the DLQ after three.
+      ScalingConfig:
+        MaximumConcurrency: !Ref GradingReservedConcurrency
       Enabled: true
 
   # -------------------------------------------------------------------------
@@ -898,25 +904,25 @@ Resources:
           ThrottlingRateLimit: !Ref ApiThrottleRateLimit
           ThrottlingBurstLimit: !Ref ApiThrottleBurstLimit
           MetricsEnabled: true
-        # The three routes of the submissions function share its 10 slots. When
-        # they run out API Gateway answers 500, so these limits sit below that
-        # cap and the client gets a 429 instead: bursts add up to 9 (< 10) and
-        # rates to 75/s (< 10 slots / 0.12 s = 83/s).
+        # The three routes of the submissions function share its 5 instances. With
+        # at most 1% of requests refused, 5 instances carry 1.36 requests in
+        # service on average (Erlang-B), so 36 requests/s in total fit as long as
+        # one takes under 38 ms.
         # Path format: leading "/", then every slash of the path as "~1".
         - ResourcePath: "/~1exams~1{examId}~1start"
           HttpMethod: POST
-          ThrottlingRateLimit: 25
-          ThrottlingBurstLimit: 3
+          ThrottlingRateLimit: 12
+          ThrottlingBurstLimit: 2
           MetricsEnabled: true
         - ResourcePath: "/~1exams~1{examId}~1submit"
           HttpMethod: POST
-          ThrottlingRateLimit: 25
-          ThrottlingBurstLimit: 3
+          ThrottlingRateLimit: 12
+          ThrottlingBurstLimit: 2
           MetricsEnabled: true
         - ResourcePath: "/~1results~1{submissionId}"
           HttpMethod: GET
-          ThrottlingRateLimit: 25
-          ThrottlingBurstLimit: 3
+          ThrottlingRateLimit: 12
+          ThrottlingBurstLimit: 1
           MetricsEnabled: true
       Tags:
         - Key: Project

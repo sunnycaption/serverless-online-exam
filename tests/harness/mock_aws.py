@@ -216,7 +216,7 @@ def main():
 
     if argv[:2] == ["lambda", "get-function-concurrency"]:
         name = argv[argv.index("--function-name") + 1]
-        reserved = {"auth": 5, "exams": 5, "submissions": 10, "grading": 5, "reports": 2}
+        reserved = {"auth": 1, "exams": 1, "submissions": 5, "grading": 2, "reports": 1}
         out(str(reserved.get(name.rsplit("-", 1)[-1], 5)))
         return 0
 

@@ -187,6 +187,16 @@ done
 
 # --- deploy ----------------------------------------------------------------
 say "Deploying stack ${STACK}"
+# `aws cloudformation deploy` keeps the previous value of any parameter it is not
+# given. For the limits that would hide a changed template default, so read the
+# defaults from the template and pass them. For AlertEmail it is what we want: a
+# deploy without ALERT_EMAIL keeps the confirmed subscription.
+LIMITS="$(awk '/^Parameters:/ {on=1; next} /^[A-Za-z]/ {on=0}
+  on && /^  [A-Za-z0-9]+:/ {name=$1; sub(":", "", name)}
+  on && /^    Default:/ && name ~ /ReservedConcurrency$|^ApiThrottle/ {print name "=" $2}' \
+  "${ROOT}/infra/template-week1.yaml")"
+[[ "$(wc -l <<< "${LIMITS}")" -eq 7 ]] || die "expected 7 limits in the template, found: ${LIMITS}"
+
 # No --capabilities flag is needed: the template creates no IAM resources.
 aws cloudformation deploy \
   --template-file "${ROOT}/infra/template-week1.yaml" \
@@ -207,11 +217,8 @@ aws cloudformation deploy \
     "CodeKeyReports=${CODE_KEYS[reports]}" \
     "JwtSecretParam=${SECRET_PARAM}" \
     "AdminCodeParam=${ADMIN_CODE_PARAM}" \
-    "ApiThrottleRateLimit=100" \
-    "ApiThrottleBurstLimit=200" \
-    "AlertEmail=${ALERT_EMAIL}"
-# Passed explicitly: `aws cloudformation deploy` keeps the previous value of any
-# parameter it is not given, so a changed template default has no effect.
+    ${ALERT_EMAIL:+"AlertEmail=${ALERT_EMAIL}"} \
+    ${LIMITS}
 
 # --- make sure submissions are actually graded -----------------------------
 # The mapping was found Disabled after a lab session had ended. CloudFormation

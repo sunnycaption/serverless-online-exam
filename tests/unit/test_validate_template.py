@@ -63,12 +63,27 @@ def test_every_deliberate_error_is_caught(tmp_path):
                              "--log", str(log)], capture_output=True, text=True,
                             encoding="utf-8")
     assert result.returncode == 0, result.stdout
-    assert "7/7 caught" in log.read_text(encoding="utf-8")
+    assert "8/8 caught" in log.read_text(encoding="utf-8")
     assert TEMPLATE.read_bytes() == before, "the runner must never touch the real template"
 
 
-def test_submissions_routes_are_throttled_below_the_lambda_reserve():
-    """Otherwise the 10 slots run out first and the client gets a 500, not a 429."""
+def test_all_functions_together_stay_within_ten_instances():
+    """The Learner Lab allows 10 running Lambda instances for the account, not per function."""
+    defaults = [spec["Default"] for name, spec in load_template()["Parameters"].items()
+                if name.endswith("ReservedConcurrency")]
+    assert len(defaults) == 5 and sum(defaults) <= 10
+
+
+def test_grading_never_pulls_more_batches_than_it_has_instances():
+    """Otherwise refused batches count as failed receives and end up in the DLQ."""
+    template = load_template()
+    mapping = template["Resources"]["GradingEventSourceMapping"]["Properties"]
+    assert mapping["ScalingConfig"]["MaximumConcurrency"] == "GradingReservedConcurrency"
+    # SQS accepts no value below 2 here
+    assert template["Parameters"]["GradingReservedConcurrency"]["Default"] >= 2
+
+
+def test_submissions_routes_have_their_own_limits():
     text = TEMPLATE.read_text(encoding="utf-8")
     settings = text[text.index("      MethodSettings:"):]
     settings = settings[:settings.index("      Tags:")]
@@ -76,7 +91,8 @@ def test_submissions_routes_are_throttled_below_the_lambda_reserve():
                  "/~1results~1{submissionId}"):
         assert '"%s"' % path in settings
     bursts = [int(n) for n in re.findall(r"ThrottlingBurstLimit: (\d+)", settings)]
-    assert len(bursts) == 3 and sum(bursts) < 10
+    reserve = load_template()["Parameters"]["SubmissionsReservedConcurrency"]["Default"]
+    assert len(bursts) == 3 and sum(bursts) <= reserve
 
 
 def test_a_full_lambda_reaches_the_client_as_429():
