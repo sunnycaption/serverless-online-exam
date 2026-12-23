@@ -118,7 +118,7 @@ def main():
             "sum": round(sum(values), 2) if values else 0,
             "max": round(max(values), 2) if values else 0,
             "mean": round(sum(values) / len(values), 2) if values else 0,
-            "series": [[point["Timestamp"].strftime("%H:%M"), round(value, 2)]
+            "series": [[point["Timestamp"].astimezone(datetime.timezone.utc).strftime("%H:%M"), round(value, 2)]
                        for point, value in zip(points, values)],
         }
 
