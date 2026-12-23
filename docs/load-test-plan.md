@@ -17,13 +17,12 @@ them apart throughout:
 |---|---|---|
 | **Simulated users** | Locust greenlets. Each spends most of its life in think time. | 200 to 1,000 |
 | **HTTP concurrency** | Requests actually in flight at one instant. | tens |
-| **Lambda concurrency** | Function instances executing at one instant. **Capped at 10.** | ≤ 10 |
+| **Lambda concurrency** | Function instances executing at one instant. **The lab allows 10 for the whole account.** | ≤ 10 |
 | **Requests per second** | Throughput. | ~45 to ~75 |
 
-1,000 simulated users is **not** 1,000 requests in flight. A student spends
-about 5.5 s reading a 20-question paper and 5 to 15 s between attempts, against
-roughly 64 ms of actual server work. So 1,000 users generate on the order of 70
-requests per second, not 1,000.
+1,000 simulated users is **not** 1,000 requests in flight. The script waits 5 to
+15 s between every two steps, so one pass over a paper takes about 56 s and sends
+three requests. 1,000 users therefore send about 53 requests per second.
 
 ## 2. Why Erlang-B and not a queueing model
 
@@ -37,58 +36,36 @@ of this project: **throttling starts long before average utilisation reaches
 Erlangs of offered load, which is roughly 45% utilisation. The other 55% is not
 waste — it is the headroom that absorbs the natural burstiness of arrivals.
 
-A naive Little's law calculation (`throughput = concurrency / service time`)
-gives 156 requests per second and about 680 users. That is a genuine upper bound
-but it assumes perfectly smooth arrivals, so it is unreachable. Reporting it as
-the capacity would overstate the system by roughly 2×.
+A naive Little's law calculation (`throughput = concurrency / service time`) gives
+a genuine upper bound, but it assumes perfectly smooth arrivals, so it is
+unreachable. Reporting it as the capacity would overstate the system by about 2x.
 
-## 3. Predicted capacity
+## 3. The model, and what was wrong with it
 
-From `load-tests/concurrency_model.py`, with a measured mean service time of
-64 ms across the three endpoints:
+`load-tests/concurrency_model.py --compare` checks the model against every
+measured run:
 
-| Throttle budget | Offered load | Utilisation | Requests/s | Sustainable users |
-|---|---|---|---|---|
-| ≤ 0.1% | 3.09 Erlangs | 30.9% | 48.3 | **210** |
-| ≤ 1.0% | 4.46 Erlangs | 44.6% | 69.7 | **304** |
-| ≤ 5.0% | 6.22 Erlangs | 62.2% | 97.1 | **423** |
+| Run | Requests, model / measured | Difference | Papers, model / measured |
+|---|---|---|---|
+| 2026-12-17, 200 users, 1 attempt | 5,233 / 5,249 | -0.3% | 250 / 250 |
+| 2026-12-23, 200 users, 10 attempts | 3,343 / 3,330 | +0.4% | 1,041 / 1,013 |
+| 2026-12-23, 500 users, 10 attempts | 8,536 / 8,383 | +1.8% | 2,484 / 2,557 |
+| 2026-12-23, 1,000 users, 10 attempts | 17,972 / 17,183 | +4.6% | 4,453 / 4,768 |
 
-Cross-checked with an independent discrete-event simulation (same script), which
-models the instance pool, cold starts, the API Gateway token bucket and client
-retries:
+**Correction.** The week 1 model predicted 13,224 requests for 200 users. It left
+out the wait between the steps of one pass, so it assumed 22 s per pass instead of
+56 s. The week 2 report explained the gap with "one attempt per student". That was
+wrong: with ten attempts the count fell further, from 5,249 to 3,330, because a
+student with no attempt left keeps asking every 10 s.
 
-| Simulated users | req/s | accepted/s | Throttle % | Lambda 429 | API 429 | p50 ms | p95 ms | Peak concurrency |
-|---|---|---|---|---|---|---|---|---|
-| 100 | 22.4 | 22.4 | 0.00% | 0 | 0 | 40.6 | 108.7 | 9 |
-| 200 | 44.1 | 44.1 | 0.07% | 9 | 0 | 40.5 | 108.6 | 10 |
-| 300 | 61.2 | 61.0 | 0.43% | 79 | 0 | 40.5 | 108.4 | 10 |
-| 400 | 73.5 | 72.8 | 0.95% | 210 | 0 | 40.5 | 108.2 | 10 |
-| 500 | 74.0 | 72.4 | 2.15% | 343 | 134 | 40.5 | 108.5 | 10 |
-| 1,000 | 79.8 | 73.6 | 7.82% | 370 | 1,503 | 40.9 | 108.6 | 10 |
+The Erlang-B part holds. At 1,000 users, once the ramp was over, it predicts that
+0.6% of the requests find no free instance; about 1% was measured.
 
-The two methods agree: Erlang-B predicts 304 users at a 1% throttle budget, and
-the simulation stays under 1% up to 400. Both are far from the 681 that Little's
-law suggests.
+**What the model cannot predict** is the split between the two kinds of refusal.
+AWS applies route limits on a best-effort basis, and the model applies them exactly.
 
-### Predicted answer
-
-> **With `ReservedConcurrentExecutions: 10`, the maximum sustainable load is
-> roughly 300 to 400 concurrent students, delivering about 70 requests per
-> second. Throttling first appears around 200 users, reaches 1% near 300 to 400,
-> and becomes severe (8%) at 1,000, at which point the API Gateway stage
-> throttle also begins rejecting requests.**
-
-Three further predictions, each of which is a falsifiable check on the model:
-
-* **p50 latency stays flat** at roughly 40 ms across all load levels, because
-  Lambda rejects rather than queues. Client *wall-clock* time does rise, through
-  retries. If measured p50 climbs with load instead, the model is wrong.
-* **Peak `ConcurrentExecutions` never exceeds 10.** If CloudWatch shows 11, the
-  reserved concurrency is not actually applied.
-* **At 1,000 users most 429s come from API Gateway, not Lambda.** That is why
-  both metrics must be fetched separately.
-
-These are predictions. Section 7 is where the measured results go.
+Prediction for the next run (5 instances for the exam function, 33 ms per request
+assumed), written before the run: `evidence/week3/after/model-prediction.json`.
 
 ## 4. Procedure
 
@@ -111,7 +88,7 @@ python3 load-tests/seed_users.py --users 250 --questions 20
 ```
 
 Login runs PBKDF2 at 210,000 iterations. If the load test logged in, the auth
-function (reserved concurrency 5) would saturate first and the whole measurement
+function (one instance) would saturate first and the whole measurement
 would describe password hashing rather than the submission path. Real students
 also log in once and then sit the exam, so logging in inside the load loop would
 not be realistic either. Accounts are seeded once, at concurrency 4, and the
@@ -125,7 +102,8 @@ SWEEP=1 RUN_TIME=5m bash load-tests/run-load-test.sh
 
 Runs 200, then 500, then 1,000 simulated users, five minutes each, with a
 60-second cooldown so the grading queue drains between steps. Each run writes
-CSV, an HTML report, a log, and a CloudWatch snapshot.
+CSV, an HTML report, a log, and a CloudWatch snapshot. `WARM=1` starts every
+Lambda instance before the run, and `LABEL=warm` puts the word in the file names.
 
 Single run instead:
 
@@ -187,43 +165,49 @@ Throttles / (Invocations + Throttles)
 The alarm firing and the email arriving are what demonstrate advanced
 requirement 2, so they belong in the same evidence bundle as the load test.
 
-## 7. Measured results — to be completed
+## 7. Measured results
 
-Run the sweep, then fill this in from `analyze_results.py --markdown`.
+### 2026-12-23: 10 instances for the exam function, 256 MB
 
-| Simulated users | Requests | req/s | Throttled (429) | Throttle rate | p50 ms | p95 ms | p99 ms | Failures |
-|---|---|---|---|---|---|---|---|---|
-| 200 | | | | | | | | |
-| 500 | | | | | | | | |
-| 1,000 | | | | | | | | |
+Files: `evidence/week3/load/`. `python load-tests/analyze_results.py
+evidence/week3/load` prints the same figures without AWS access.
+
+| Simulated users | Requests | req/s | 429 from route limits | HTTP 500 | p50 ms | p95 ms | p99 ms |
+|---|---|---|---|---|---|---|---|
+| 200 | 3,330 | 11.1 | 0 | 138 | 160 | 210 | 300 |
+| 500 | 8,383 | 28.0 | 367 | 146 | 160 | 210 | 290 |
+| 1,000 | 17,183 | 57.3 | 1,882 | 322 | 160 | 230 | 310 |
 
 CloudWatch, submissions function:
 
 | Simulated users | Invocations | Throttles | Server throttle rate | Peak concurrency | Mean duration | p95 duration |
 |---|---|---|---|---|---|---|
-| 200 | | | | | | |
-| 500 | | | | | | |
-| 1,000 | | | | | | |
+| 200 | 3,192 | 138 | 4.1% | 10 | 86 ms | 122 ms |
+| 500 | 7,874 | 146 | 1.8% | 10 | 79 ms | 116 ms |
+| 1,000 | 14,985 | 322 | 2.1% | 10 | 77 ms | 117 ms |
 
 Grading pipeline:
 
-| Simulated users | Messages queued | Worst backlog age | Dead letters | p95 submit-to-graded |
-|---|---|---|---|---|
-| 200 | | | | |
-| 500 | | | | |
-| 1,000 | | | | |
+| Simulated users | Messages queued | Oldest message | Dead letters |
+|---|---|---|---|
+| 200 | 1,013 | 10 s | 0 |
+| 500 | 2,560 | 6 s | 0 |
+| 1,000 | 4,770 | 4 s | 0 |
 
-### Conclusion — to be written after measurement
+What it showed:
 
-Answer these four, in one or two sentences each:
-
-1. What is the maximum sustainable concurrency within the limit of 10, and at
-   what throttle rate?
-2. Did measurement agree with the Erlang-B prediction of ~300 users? If not, by
-   how much and what explains the gap?
-3. Did p50 latency stay flat as predicted, confirming that reserved concurrency
-   rejects rather than queues?
-4. Did the grading queue keep up, or did a backlog build at 1,000 users?
+1. Every HTTP 500 was a request Lambda refused: the counts are equal at all levels.
+2. **Most of them came from simultaneous arrivals, not from cold starts.** Locust
+   releases a whole batch of users every second. At 200 users that is 20 requests
+   at once for 10 instances, and about 10 failed every second for 10 seconds. The
+   model gives 142 refusals for this run and still about 100 with warm instances.
+3. The first request of a new instance took about 4 s, because boto3 was loaded
+   inside the request at 1/7 vCPU.
+4. After the ramp, 500 users ran without a single error. At 1,000 users about 1%
+   of the requests were still refused.
+5. The "grading latency" that locust printed (p95 14.7 s) was its own pause before
+   the first poll. The time from submitted to graded was not measured that day.
+6. The functions together could reach 15 instances, 5 more than the lab allows.
 
 ## 8. Pitfalls
 
@@ -231,10 +215,10 @@ Answer these four, in one or two sentences each:
   early in a session.
 * **`tokens.json` goes stale.** The JWTs last one hour. Re-seed before a long
   sweep, or 401s will swamp the results.
-* **The attempt limit stops the test.** `maxAttempts: 1` means each seeded
-  student can sit the exam once; the locustfile treats the resulting `409` as a
-  completed task. For a long run, seed more students or create the exam with a
-  higher `maxAttempts`.
+* **The attempt limit distorts the test.** With `maxAttempts: 1` every student is
+  used up within minutes and the rest of the run only measures
+  `ATTEMPT_LIMIT_REACHED`. `seed_users.py` therefore creates exams with 10
+  attempts, and `--reuse-tokens` gives each run a new exam.
 * **Locust runs out of file descriptors.** 1,000 users on a laptop may need
   `ulimit -n 10000`.
 * **Your own machine is the bottleneck.** If the client CPU saturates, you are

@@ -15,7 +15,7 @@
 - Branch `week3-root-fix`. Commit author `Le Thi Thanh Thuy <228666844+sunnycaption@users.noreply.github.com>`, no co-author trailer (repo convention).
 - Reserved concurrency: submissions 5, grading 2, auth 1, exams 1, reports 1; the total never exceeds 10.
 - Overload reply: HTTP 429, header `Retry-After: 2`, body `{"error":{"code":"SERVER_BUSY","message":"All exam servers are busy. Retry in a few seconds."}}`.
-- Route throttle on start, submit and results: 12 req/s, burst 2, 2 and 1.
+- Route throttle on start, submit and results: 20 req/s, burst 5 each (first planned as 12 and 2, 2, 1; changed in Task 5 after the model showed needless refusals).
 - Anything run with `python3` in the lab must work on Python 3.7.
 - Leave `baocaotuan2.docx` and `docs/minh-chung-tuan-2.docx` alone: they are the student's.
 - No e-mail address, token or credential in the repository. No estimated figure where a measurement belongs.

@@ -1,23 +1,15 @@
 """The load test tools report what they claim to report."""
 import importlib.util
-import json
 import pathlib
 import subprocess
 import sys
 
 import pytest
 
+from conftest import load_script as load
+
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 EVIDENCE = ROOT / "evidence" / "week3" / "load"
-
-
-def load(relative):
-    """Import a script by path; neither folder is a package."""
-    path = ROOT / relative
-    spec = importlib.util.spec_from_file_location(path.stem, path)
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module
 
 
 @pytest.mark.skipif(not importlib.util.find_spec("locust"), reason="locust is not installed")

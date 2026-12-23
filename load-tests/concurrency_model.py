@@ -1,279 +1,204 @@
 #!/usr/bin/env python3
-"""Discrete-event simulation of the exam submission path.
+"""Capacity model of the exam submission path.
 
-Purpose: predict, before spending Learner Lab time and money, what a load test
-at 200, 500 and 1,000 simulated users should produce against a Lambda function
-with reserved concurrency 10 and an API Gateway stage throttle.
+Two methods that do not depend on each other:
 
-This is a MODEL, not a measurement. Its service-time inputs are assumptions
-until the real run replaces them. Its value is that it states, in advance, what
-the real run should look like, so a wildly different result is a signal that
-something is wrong rather than something to rationalise afterwards. The
-assumptions are all in ServiceModel below and are meant to be edited once the
-first real run gives measured durations.
+  * Erlang-B. Lambda refuses a request when no instance is free; it does not queue.
+    That makes it a loss system, where refusals begin long before the instances are
+    busy on average.
+  * A simulation of what load-tests/locustfile.py sends, request by request.
 
-What is modelled:
-  * N simulated users looping: start -> think -> submit -> poll -> pause.
-  * A Lambda instance pool capped at the reserved concurrency. A request
-    arriving when every instance is busy is rejected immediately with 429;
-    Lambda does not queue behind reserved concurrency.
-  * Cold starts: a request served by a brand new instance pays an init penalty.
-  * An API Gateway token bucket in front of Lambda (rate plus burst).
-  * Client retry with backoff after a 429, as the locustfile does.
+The model is checked against the four measured runs (--compare, and the unit
+tests) before it is used to predict the next one.
 
-What is not modelled: DynamoDB throttling (on-demand tables absorb this scale),
-network jitter beyond the service-time distribution, and the grading queue
-(it is asynchronous, so it affects result latency, not API throughput).
+What was wrong in week 1. The first version predicted 13,224 requests for 200
+users; 5,249 and 3,330 were measured. It left out the 5-15 s that locust waits
+between every two steps, so one pass took 22 s in the model and 56 s in reality.
+"Only one attempt per student", the explanation given in week 2, works the other
+way: a student with no attempt left keeps asking every 10 s or so, which is more
+requests than sitting a paper.
 
-Run: python3 load-tests/concurrency_model.py
-     python3 load-tests/concurrency_model.py --concurrency 10 --users 200 500 1000
+What it cannot do is predict how many 429s API Gateway itself returns. AWS applies
+those limits on a best-effort basis: on 2026-12-23, 20 simultaneous requests passed
+a burst limit of 3.
+
+Run: python3 load-tests/concurrency_model.py --compare
+     python3 load-tests/concurrency_model.py --json prediction.json
 """
 import argparse
+import collections
+import csv
+import glob
 import heapq
+import itertools
 import json
+import math
+import os
 import random
-import statistics
 import sys
 
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
-class ServiceModel:
-    """Assumed per-request service times in seconds. Replace with measurements.
+# Seconds, from the 2026-12-23 runs at 256 MB: the mean Lambda Duration of 77 ms,
+# split over the routes by the client's median latency, which is 74 ms higher.
+SERVICE = {"start": 0.106, "submit": 0.086, "results": 0.031}
+OUTSIDE_LAMBDA = 0.074
+FIRST_REQUEST = 4.1         # extra time of the first request in a new instance
+SPREAD = 0.35               # coefficient of variation; DynamoDB has a long tail
 
-    The starting values come from what the code does, not from guesswork about
-    the network: /start runs one DynamoDB Query over the question bank plus one
-    PutItem; /submit runs one GSI Query, one consistent GetItem, one conditional
-    UpdateItem and one SQS SendMessage; /results is a single GetItem.
-    """
+# From the locustfile: wait_time, and answer_the_paper for 20 questions.
+WAIT = (5.0, 15.0)
+READING = (20 * 0.15, 20 * 0.40)
+REQUESTS_PER_PASS = 3
+# start, wait, read, wait, submit, wait, result, wait, done, wait
+PASS_SECONDS = 5 * sum(WAIT) / 2 + sum(READING) / 2 + sum(SERVICE.values()) + 3 * OUTSIDE_LAMBDA
 
-    COLD_START = 0.30          # small pure-stdlib zip, so init is cheap
-    COLD_START_SPREAD = 0.08
+LIMITS_1223 = {"start": (25, 3), "submit": (25, 3), "results": (25, 3)}
+LIMITS_NOW = {"start": (20, 5), "submit": (20, 5), "results": (20, 5)}
 
-    START_MEAN = 0.110
-    SUBMIT_MEAN = 0.090
-    RESULTS_MEAN = 0.040
-    # Coefficient of variation. DynamoDB latency has a long right tail, so the
-    # distribution is lognormal rather than symmetric.
-    CV = 0.35
-
-    THINK_PER_QUESTION = 0.275  # matches the locustfile's think time
-    QUESTIONS = 20
-    PAUSE_MIN = 5.0             # matches wait_time = between(5, 15)
-    PAUSE_MAX = 15.0
-
-    POLL_BACKOFF = [2.0, 4.0, 6.0, 8.0, 10.0]
-    THROTTLE_RETRY = [1.0, 2.0, 4.0]
-    GRADING_DELAY_MEAN = 6.0    # SQS batching window plus worker time
-
-
-def lognormal(mean, cv, rng):
-    """Positive, right-skewed service time with the requested mean and spread."""
-    if mean <= 0:
-        return 0.0
-    sigma = (cv ** 2 + 1) ** 0.5
-    import math
-    mu = math.log(mean) - 0.5 * math.log(sigma ** 2)
-    return rng.lognormvariate(mu, math.log(sigma))
+# API Gateway returned no 429 at all in the 200-user run, so that run is modelled
+# without its limits.
+MEASURED_RUNS = [
+    {"name": "2026-12-17, 200 users", "evidence": "evidence/week2/load-u200/u200-", "papers": 250,
+     "settings": dict(users=200, spawn_rate=20, tokens=250, max_attempts=1, slots=10)},
+    {"name": "2026-12-23, 200 users", "evidence": "evidence/week3/load/u200-", "papers": 1013,
+     "settings": dict(users=200, spawn_rate=20, tokens=1050, max_attempts=10, slots=10)},
+    {"name": "2026-12-23, 500 users", "evidence": "evidence/week3/load/u500-", "papers": 2557,
+     "settings": dict(users=500, spawn_rate=50, tokens=1050, max_attempts=10, slots=10,
+                      route_limits=LIMITS_1223)},
+    {"name": "2026-12-23, 1000 users", "evidence": "evidence/week3/load/u1000-", "papers": 4768,
+     "settings": dict(users=1000, spawn_rate=100, tokens=1050, max_attempts=10, slots=10,
+                      route_limits=LIMITS_1223)},
+]
 
 
-class TokenBucket:
-    """API Gateway stage throttling: steady rate with a burst allowance."""
+def simulate(users, spawn_rate, tokens, max_attempts, slots, route_limits=None,
+             service_scale=1.0, first_request=FIRST_REQUEST, warm=False,
+             resend_submit=False, duration=300.0, seed=1):
+    """Play one load test. Every user follows SitExam in the locustfile."""
+    rng = random.Random(seed)
+    events, order = [], itertools.count()
+    count = collections.Counter()
+    latencies = []
+    buckets = {}                          # route -> (tokens left, time)
+    clock, busy, peak = 0.0, 0, 0
+    instances = slots if warm else 0      # started so far
+    next_token = itertools.count()
+    used = collections.Counter()          # token -> papers handed in
+    open_paper = {}                       # token -> id of the paper being sat
+    spread = math.sqrt(math.log(1 + SPREAD ** 2))
 
-    def __init__(self, rate, burst):
-        self.rate = float(rate)
-        self.burst = float(burst)
-        self.tokens = float(burst)
-        self.updated = 0.0
+    def later(delay, action):
+        heapq.heappush(events, (clock + delay, next(order), action))
 
-    def allow(self, now):
-        self.tokens = min(self.burst, self.tokens + (now - self.updated) * self.rate)
-        self.updated = now
-        if self.tokens >= 1.0:
-            self.tokens -= 1.0
+    def wait():
+        return rng.uniform(*WAIT)
+
+    def within_limit(route):
+        if not route_limits:
             return True
-        return False
+        rate, burst = route_limits[route]
+        left, since = buckets.get(route, (burst, 0.0))
+        left = min(burst, left + (clock - since) * rate)
+        buckets[route] = (left - 1 if left >= 1 else left, clock)
+        return left >= 1
 
-
-class Simulation:
-    START, SUBMIT, RESULTS = "start", "submit", "results"
-
-    def __init__(self, users, concurrency, duration, api_rate, api_burst,
-                 model=ServiceModel, seed=20261209):
-        self.users = users
-        self.concurrency = concurrency
-        self.duration = duration
-        self.model = model
-        self.rng = random.Random(seed)
-        self.bucket = TokenBucket(api_rate, api_burst)
-
-        self.clock = 0.0
-        self.events = []
-        self.counter = 0
-        # Busy instance count plus the number of instances ever created, which
-        # is what decides whether a request pays a cold start.
-        self.busy = 0
-        self.warm_instances = 0
-        self.records = []
-        self.throttled = {self.START: 0, self.SUBMIT: 0, self.RESULTS: 0}
-        self.api_throttled = 0
-        self.completed = {self.START: 0, self.SUBMIT: 0, self.RESULTS: 0}
-        self.cold_starts = 0
-        self.graded = 0
-        self.concurrency_samples = []
-
-    def schedule(self, delay, action):
-        self.counter += 1
-        heapq.heappush(self.events, (self.clock + delay, self.counter, action))
-
-    # --- user behaviour ---------------------------------------------------
-    def run(self):
-        # Spawn users over the ramp, as Locust does, rather than all at once.
-        ramp = min(self.duration * 0.2, self.users / 20.0)
-        for index in range(self.users):
-            delay = self.rng.uniform(0, ramp) if ramp > 0 else 0.0
-            self.schedule(delay, lambda u=index: self.attempt_start(u))
-
-        while self.events:
-            time_now, _, action = heapq.heappop(self.events)
-            if time_now > self.duration:
-                break
-            self.clock = time_now
-            action()
-        return self.summary()
-
-    def attempt_start(self, user, retry=0):
-        self.request(self.START, user, retry, self.model.START_MEAN,
-                     on_success=lambda: self.think(user))
-
-    def think(self, user):
-        seconds = self.model.QUESTIONS * self.model.THINK_PER_QUESTION
-        self.schedule(self.rng.uniform(seconds * 0.6, seconds * 1.4),
-                      lambda: self.attempt_submit(user))
-
-    def attempt_submit(self, user, retry=0):
-        self.request(self.SUBMIT, user, retry, self.model.SUBMIT_MEAN,
-                     on_success=lambda: self.poll(user, 0))
-
-    def poll(self, user, attempt):
-        def after():
-            # The grade appears once the asynchronous worker has run.
-            if attempt > 0 and self.rng.random() < 0.6:
-                self.graded += 1
-                self.pause(user)
-                return
-            if attempt >= len(self.model.POLL_BACKOFF):
-                self.pause(user)
-                return
-            self.schedule(self.model.POLL_BACKOFF[attempt],
-                          lambda: self.poll(user, attempt + 1))
-
-        self.request(self.RESULTS, user, 0, self.model.RESULTS_MEAN, on_success=after)
-
-    def pause(self, user):
-        self.schedule(self.rng.uniform(self.model.PAUSE_MIN, self.model.PAUSE_MAX),
-                      lambda: self.attempt_start(user))
-
-    # --- the server -------------------------------------------------------
-    def request(self, kind, user, retry, mean, on_success):
-        self.concurrency_samples.append((self.clock, self.busy))
-
-        # 1. API Gateway throttle, which happens before Lambda is involved.
-        if not self.bucket.allow(self.clock):
-            self.api_throttled += 1
-            self.records.append((kind, 0.008, 429))
-            self.retry_later(kind, user, retry, on_success)
-            return
-
-        # 2. Reserved concurrency. No queueing: Lambda rejects at once.
-        if self.busy >= self.concurrency:
-            self.throttled[kind] += 1
-            self.records.append((kind, 0.012, 429))
-            self.retry_later(kind, user, retry, on_success)
-            return
-
-        cold = self.warm_instances < self.concurrency and self.busy >= self.warm_instances
-        if cold:
-            self.warm_instances += 1
-            self.cold_starts += 1
-
-        service = lognormal(mean, self.model.CV, self.rng)
-        if cold:
-            service += max(0.05, self.rng.gauss(self.model.COLD_START,
-                                                self.model.COLD_START_SPREAD))
-        self.busy += 1
+    def send(route, served, refused):
+        nonlocal busy, peak, instances
+        count["requests"] += 1
+        if not within_limit(route):
+            count["routeLimited"] += 1
+            return later(OUTSIDE_LAMBDA, refused)
+        if busy >= slots:
+            count["refused"] += 1
+            return later(OUTSIDE_LAMBDA, refused)
+        seconds = SERVICE[route] * service_scale * rng.lognormvariate(-spread ** 2 / 2, spread)
+        if busy == instances:             # nobody idle: Lambda starts a new instance
+            instances += 1
+            seconds += first_request
+        busy += 1
+        peak = max(peak, busy)
+        latencies.append(seconds + OUTSIDE_LAMBDA)
 
         def finish():
-            self.busy -= 1
-            self.completed[kind] += 1
-            self.records.append((kind, service, 200))
-            on_success()
+            nonlocal busy
+            busy -= 1
+            served()
 
-        self.schedule(service, finish)
+        later(seconds, finish)
 
-    def retry_later(self, kind, user, retry, on_success):
-        if retry >= len(self.model.THROTTLE_RETRY):
-            return  # the student gives up, as a real one eventually would
-        delay = self.model.THROTTLE_RETRY[retry]
-        if kind == self.START:
-            self.schedule(delay, lambda: self.attempt_start(user, retry + 1))
-        elif kind == self.SUBMIT:
-            self.schedule(delay, lambda: self.attempt_submit(user, retry + 1))
+    def begin():
+        token = next(next_token) % tokens
+        send("start", lambda: sit(token), lambda: later(wait(), begin))
 
-    # --- reporting --------------------------------------------------------
-    def summary(self):
-        total = len(self.records)
-        throttled = sum(self.throttled.values()) + self.api_throttled
-        accepted = [r for r in self.records if r[2] == 200]
-        latencies = sorted(r[1] for r in accepted)
+    def sit(token):
+        if token not in open_paper:       # otherwise the open paper is resumed
+            if used[token] >= max_attempts:
+                count["attemptLimit"] += 1
+                return later(wait(), begin)
+            open_paper[token] = object()
+        paper = open_paper[token]
+        later(wait() + rng.uniform(*READING) + wait(), lambda: submit(token, paper, 1))
 
-        def percentile(fraction):
-            if not latencies:
-                return 0.0
-            index = min(len(latencies) - 1, max(0, int(round(fraction * (len(latencies) - 1)))))
-            return latencies[index] * 1000
+    def submit(token, paper, attempt):
+        def served():
+            if open_paper.get(token) is not paper:
+                return later(wait(), begin)           # 409, already handed in
+            del open_paper[token]
+            used[token] += 1
+            count["papers"] += 1
+            later(wait(), result)
 
-        busy_values = [b for _, b in self.concurrency_samples] or [0]
-        return {
-            "simulatedUsers": self.users,
-            "reservedConcurrency": self.concurrency,
-            "durationSeconds": self.duration,
-            "totalRequests": total,
-            "accepted": len(accepted),
-            "throttledLambda": sum(self.throttled.values()),
-            "throttledApiGateway": self.api_throttled,
-            "throttleRatePercent": round(100.0 * throttled / total, 2) if total else 0.0,
-            "requestsPerSecond": round(total / self.duration, 2),
-            "acceptedPerSecond": round(len(accepted) / self.duration, 2),
-            "coldStarts": self.cold_starts,
-            "latencyMsP50": round(percentile(0.50), 1),
-            "latencyMsP95": round(percentile(0.95), 1),
-            "latencyMsP99": round(percentile(0.99), 1),
-            "latencyMsMean": round(1000 * statistics.fmean(latencies), 1) if latencies else 0.0,
-            "meanObservedConcurrency": round(statistics.fmean(busy_values), 2),
-            "peakObservedConcurrency": max(busy_values),
-            "attemptsStarted": self.completed[self.START],
-            "papersSubmitted": self.completed[self.SUBMIT],
-            "resultsGraded": self.graded,
-        }
+        def refused():
+            if resend_submit and attempt < 6:
+                return later(attempt * rng.uniform(1, 3),
+                             lambda: submit(token, paper, attempt + 1))
+            count["papersLost"] += 1
+            later(wait(), begin)
+
+        send("submit", served, refused)
+
+    def result():
+        send("results", lambda: later(wait() + wait(), begin), lambda: later(2.0, result))
+
+    for user in range(users):
+        later(user // spawn_rate, begin)  # locust releases a whole batch every second
+    while events and events[0][0] <= duration:
+        clock, _, action = heapq.heappop(events)
+        action()
+
+    latencies.sort()
+    refused = count["refused"] + count["routeLimited"]
+    return {
+        "requests": count["requests"],
+        "papers": count["papers"],
+        "refused": count["refused"],
+        "routeLimited": count["routeLimited"],
+        "attemptLimit": count["attemptLimit"],
+        "papersLost": count["papersLost"],
+        "refusedPercent": round(100.0 * refused / count["requests"], 2),
+        "requestsPerSecond": round(count["requests"] / duration, 1),
+        "peakLambdas": peak,
+        "p50Ms": round(1000 * latencies[len(latencies) // 2]),
+        "p95Ms": round(1000 * latencies[int(len(latencies) * 0.95)]),
+    }
+
+
+def measured(run):
+    """What locust recorded for one of MEASURED_RUNS."""
+    path = glob.glob(os.path.join(ROOT, run["evidence"] + "*_stats.csv"))[0]
+    with open(path, newline="", encoding="utf-8") as handle:
+        total = next(row for row in csv.DictReader(handle) if row["Name"] == "Aggregated")
+    return {"requests": int(total["Request Count"]), "papers": run["papers"],
+            "http500": int(total["Failure Count"]),
+            "p50Ms": int(total["Median Response Time"]), "p95Ms": int(total["95%"])}
 
 
 def erlang_b(servers, offered_load):
-    """Blocking probability for an M/M/c/c loss system.
+    """Share of requests that find every server busy (M/M/c/c loss system).
 
-    This is the right analytical model for Lambda reserved concurrency, and
-    getting it wrong is the most common mistake in reasoning about this system.
-    Reserved concurrency does NOT queue: a request arriving when all instances
-    are busy is rejected with 429 immediately. So the system is a loss system,
-    not a waiting system, and the Erlang-B formula applies.
-
-    The practical consequence is counter-intuitive and worth stating in the
-    report: throttling begins long before average utilisation reaches 100%.
-    With 10 instances, holding losses under 1% allows only about 4.5 Erlangs of
-    offered load, which is 45% average utilisation. The remaining headroom is
-    not waste; it is what absorbs the natural burstiness of arrivals.
-
-    Computed with the numerically stable recurrence
-    B(0, A) = 1,  B(n, A) = A*B(n-1, A) / (n + A*B(n-1, A))
-    rather than the factorial form, which overflows for large n.
+    Uses the stable recurrence B(n, A) = A*B(n-1, A) / (n + A*B(n-1, A)); the
+    factorial form overflows for large n.
     """
     blocking = 1.0
     for n in range(1, int(servers) + 1):
@@ -293,157 +218,85 @@ def max_load_for_target_blocking(servers, target, precision=1e-6):
     return low
 
 
-def capacity_analysis(concurrency, model=ServiceModel, targets=(0.001, 0.01, 0.05)):
-    """Sustainable users for several tolerated throttle rates."""
-    weights = [(model.START_MEAN, 1), (model.SUBMIT_MEAN, 1), (model.RESULTS_MEAN, 3)]
-    total_time = sum(mean * count for mean, count in weights)
-    total_calls = sum(count for _, count in weights)
-    mean_service = total_time / total_calls
-    cycle = (model.QUESTIONS * model.THINK_PER_QUESTION
-             + (model.PAUSE_MIN + model.PAUSE_MAX) / 2
-             + total_time
-             + sum(model.POLL_BACKOFF[:2]))
-
+def capacity(slots, service_scale=1.0, targets=(0.001, 0.01, 0.05)):
+    """How much load fits, for several shares of refused requests."""
+    mean = sum(SERVICE.values()) / len(SERVICE) * service_scale
     rows = []
     for target in targets:
-        erlangs = max_load_for_target_blocking(concurrency, target)
-        rps = erlangs / mean_service
-        rows.append({
-            "targetThrottlePercent": round(target * 100, 2),
-            "offeredLoadErlangs": round(erlangs, 2),
-            "utilisationPercent": round(100.0 * erlangs / concurrency, 1),
-            "requestsPerSecond": round(rps, 1),
-            "sustainableUsers": int(rps * cycle / total_calls),
-        })
-    return {"meanServiceSeconds": round(mean_service, 4),
-            "userCycleSeconds": round(cycle, 1),
-            "requestsPerCycle": total_calls,
-            "rows": rows}
+        erlangs = max_load_for_target_blocking(slots, target)
+        rows.append({"refusedPercent": 100 * target, "erlangs": round(erlangs, 2),
+                     "requestsPerSecond": round(erlangs / mean, 1),
+                     "loopingUsers": int(erlangs / mean * PASS_SECONDS / REQUESTS_PER_PASS)})
+    return {"slots": slots, "meanServiceMs": round(1000 * mean, 1), "rows": rows}
 
 
-def theoretical_ceiling(concurrency, model=ServiceModel):
-    """Little's law. The number no amount of simulated users can beat.
+def compare():
+    print("%-24s %-20s %-18s %-16s %s" % (
+        "run", "requests", "papers", "p50 / p95 ms", "refused by Lambda"))
+    for run in MEASURED_RUNS:
+        real, sim = measured(run), simulate(**run["settings"])
+        print("%-24s %6d / %-6d %+4.1f%%  %5d / %-5d     %3d/%3d - %3d/%-3d  %5d / %d" % (
+            run["name"], sim["requests"], real["requests"],
+            100.0 * (sim["requests"] - real["requests"]) / real["requests"],
+            sim["papers"], real["papers"], sim["p50Ms"], sim["p95Ms"],
+            real["p50Ms"], real["p95Ms"], sim["refused"], real["http500"]))
+    print("\nEach pair is model / measured. The last column fits only where API Gateway let")
+    print("everything through: the model enforces its limits exactly, AWS does not.")
 
-    Throughput = concurrency / mean service time. With a weighted mean service
-    time across the three endpoints, this is the hard ceiling imposed by the
-    reserved concurrency, and it is the headline number the assignment asks
-    for: the maximum sustainable concurrency within the Lambda limit.
-    """
-    # One attempt generates 1 start, 1 submit and about 3 result polls.
-    weights = [(model.START_MEAN, 1), (model.SUBMIT_MEAN, 1), (model.RESULTS_MEAN, 3)]
-    total_time = sum(mean * count for mean, count in weights)
-    total_calls = sum(count for _, count in weights)
-    mean_service = total_time / total_calls
-    max_rps = concurrency / mean_service
 
-    cycle = (model.QUESTIONS * model.THINK_PER_QUESTION
-             + (model.PAUSE_MIN + model.PAUSE_MAX) / 2
-             + total_time
-             + sum(model.POLL_BACKOFF[:2]))
-    # Each user generates total_calls requests per cycle.
-    max_users = max_rps * cycle / total_calls
-    return {
-        "meanServiceSeconds": round(mean_service, 4),
-        "maxRequestsPerSecond": round(max_rps, 1),
-        "userCycleSeconds": round(cycle, 1),
-        "maxSustainableUsers": int(max_users),
-    }
+def next_run(slots, service_scale, first_request):
+    runs = []
+    for name, users, warm in (("200 cold", 200, False), ("200 warm", 200, True),
+                              ("500 warm", 500, True), ("1000 warm", 1000, True)):
+        result = simulate(users, users // 10, 1050, 10, slots, route_limits=LIMITS_NOW,
+                          service_scale=service_scale, first_request=first_request,
+                          warm=warm, resend_submit=True)
+        runs.append(dict(result, name=name, users=users))
+    return runs
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__,
                                      formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--users", type=int, nargs="+", default=[50, 100, 200, 500, 1000, 2000])
-    parser.add_argument("--concurrency", type=int, default=10)
-    parser.add_argument("--duration", type=float, default=300.0)
-    parser.add_argument("--api-rate", type=float, default=100.0)
-    parser.add_argument("--api-burst", type=float, default=200.0)
-    parser.add_argument("--json", default="", help="also write the results to this file")
+    parser.add_argument("--compare", action="store_true", help="check against the measured runs")
+    parser.add_argument("--slots", type=int, default=5)
+    parser.add_argument("--service-scale", type=float, default=0.45,
+                        help="Lambda time relative to the 256 MB runs")
+    parser.add_argument("--first-request", type=float, default=1.0)
+    parser.add_argument("--json", default="", help="also write the prediction to this file")
     args = parser.parse_args()
 
-    ceiling = theoretical_ceiling(args.concurrency)
-    capacity = capacity_analysis(args.concurrency)
-    print("=" * 94)
-    print(" Predicted behaviour of the exam submission path")
-    print(" Reserved concurrency %d  |  API stage throttle %.0f rps burst %.0f  |  %.0fs runs"
-          % (args.concurrency, args.api_rate, args.api_burst, args.duration))
-    print("=" * 94)
-    print("\n1. Absolute ceiling (Little's law). Assumes perfectly smooth arrivals,")
-    print("   so it is an upper bound that real traffic never reaches:")
-    print("     mean service time            %.1f ms" % (1000 * ceiling["meanServiceSeconds"]))
-    print("     maximum throughput           %.1f requests/second" % ceiling["maxRequestsPerSecond"])
-    print("     one student's cycle          %.1f s, %d requests"
-          % (capacity["userCycleSeconds"], capacity["requestsPerCycle"]))
+    if args.compare:
+        return compare()
 
-    print("\n2. Realistic capacity (Erlang-B). Reserved concurrency rejects rather than")
-    print("   queues, so this is a loss system and throttling starts well below 100%")
-    print("   utilisation. This is the number to report:")
-    print("     %-14s %-12s %-14s %-12s %s"
-          % ("throttle<=", "Erlangs", "utilisation", "req/s", "sustainable users"))
-    for row in capacity["rows"]:
-        print("     %-14s %-12s %-14s %-12s %s"
-              % ("%.1f%%" % row["targetThrottlePercent"], row["offeredLoadErlangs"],
-                 "%.1f%%" % row["utilisationPercent"], row["requestsPerSecond"],
-                 row["sustainableUsers"]))
+    print("Load that fits (Erlang-B)")
+    print("  %-26s %-9s %-9s %-7s %s" % ("instances, time/request", "refused", "Erlangs",
+                                         "req/s", "looping users"))
+    limits = [capacity(10), capacity(args.slots, args.service_scale)]
+    for limit in limits:
+        for row in limit["rows"]:
+            print("  %-26s %-9s %-9s %-7s %d" % (
+                "%d, %.0f ms" % (limit["slots"], limit["meanServiceMs"]),
+                "%.1f%%" % row["refusedPercent"], row["erlangs"], row["requestsPerSecond"],
+                row["loopingUsers"]))
 
-    print("\n3. Simulation, which should agree with 2 rather than with 1:")
-    header = ("users", "req/s", "ok/s", "throttle%", "lambda429", "api429",
-              "p50ms", "p95ms", "p99ms", "peakConc", "cold")
-    print("  " + "".join("%-11s" % column for column in header))
-    print("  " + "-" * 92)
-
-    results = []
-    for users in args.users:
-        simulation = Simulation(users, args.concurrency, args.duration,
-                                args.api_rate, args.api_burst)
-        summary = simulation.run()
-        results.append(summary)
-        print("  " + "".join("%-11s" % value for value in (
-            summary["simulatedUsers"],
-            summary["requestsPerSecond"],
-            summary["acceptedPerSecond"],
-            summary["throttleRatePercent"],
-            summary["throttledLambda"],
-            summary["throttledApiGateway"],
-            summary["latencyMsP50"],
-            summary["latencyMsP95"],
-            summary["latencyMsP99"],
-            summary["peakObservedConcurrency"],
-            summary["coldStarts"],
-        )))
-
-    # Largest simulated user count that stayed under a 1% throttle rate.
-    under_target = [r for r in results if r["throttleRatePercent"] <= 1.0]
-    practical = max((r["simulatedUsers"] for r in under_target), default=0)
-    erlang_users = next(r["sustainableUsers"] for r in capacity["rows"]
-                        if r["targetThrottlePercent"] == 1.0)
-    print("\n4. Agreement between the two independent methods, at a 1% throttle budget:")
-    print("     Erlang-B prediction           %d users" % erlang_users)
-    print("     highest simulated run under 1%%  %d users" % practical)
-    print("     Little's law upper bound      %d users (not achievable in practice)"
-          % ceiling["maxSustainableUsers"])
-
-    print("\nHow to read this:")
-    print("  * ok/s plateaus near the Erlang-B figure, NOT the Little's law figure.")
-    print("    Adding users past that point converts into 429s, not throughput.")
-    print("  * p50 latency barely moves, because Lambda rejects rather than queues.")
-    print("    Client-side wall-clock time does grow, through retries.")
-    print("  * peakConc never exceeds the reserved concurrency. That is the cap working.")
-    print("  * Replace the assumptions in ServiceModel with measured CloudWatch")
-    print("    durations after the first real run, then re-run this to compare.")
+    print("\nNext run, simulated with exact route limits")
+    runs = next_run(args.slots, args.service_scale, args.first_request)
+    print("  %-10s %-9s %-7s %-12s %-12s %-6s %s" % (
+        "users", "requests", "papers", "429, route", "429, full", "lost", "peak Lambda"))
+    for run in runs:
+        print("  %-10s %-9d %-7d %-12d %-12d %-6d %d" % (
+            run["name"], run["requests"], run["papers"], run["routeLimited"], run["refused"],
+            run["papersLost"], run["peakLambdas"]))
 
     if args.json:
-        with open(args.json, "w", encoding="utf-8") as handle:
-            json.dump({"ceiling": ceiling, "capacity": capacity, "runs": results,
-                       "assumptions": {
-                           "startMeanMs": ServiceModel.START_MEAN * 1000,
-                           "submitMeanMs": ServiceModel.SUBMIT_MEAN * 1000,
-                           "resultsMeanMs": ServiceModel.RESULTS_MEAN * 1000,
-                           "coldStartMs": ServiceModel.COLD_START * 1000,
-                           "questions": ServiceModel.QUESTIONS,
-                       }}, handle, indent=2)
+        with open(args.json, "w", encoding="utf-8", newline="\n") as handle:
+            json.dump({"assumptions": {"slots": args.slots, "serviceScale": args.service_scale,
+                                       "firstRequestSeconds": args.first_request,
+                                       "routeLimits": LIMITS_NOW},
+                       "capacity": limits[1], "runs": runs}, handle, indent=2)
+            handle.write("\n")
         print("\nWrote %s" % args.json)
-    return 0
 
 
 if __name__ == "__main__":

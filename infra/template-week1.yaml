@@ -904,25 +904,26 @@ Resources:
           ThrottlingRateLimit: !Ref ApiThrottleRateLimit
           ThrottlingBurstLimit: !Ref ApiThrottleBurstLimit
           MetricsEnabled: true
-        # The three routes of the submissions function share its 5 instances. With
-        # at most 1% of requests refused, 5 instances carry 1.36 requests in
-        # service on average (Erlang-B), so 36 requests/s in total fit as long as
-        # one takes under 38 ms.
+        # The three routes of the submissions function share its 5 instances, which
+        # serve at least 67 requests/s (74 ms each at 256 MB, less now). The three
+        # limits add up to 60. load-tests/concurrency_model.py picked 20: with 12, a
+        # thousand users hand in 40% fewer papers. A burst smaller than the number
+        # of instances would refuse students while Lambda is idle.
         # Path format: leading "/", then every slash of the path as "~1".
         - ResourcePath: "/~1exams~1{examId}~1start"
           HttpMethod: POST
-          ThrottlingRateLimit: 12
-          ThrottlingBurstLimit: 2
+          ThrottlingRateLimit: 20
+          ThrottlingBurstLimit: 5
           MetricsEnabled: true
         - ResourcePath: "/~1exams~1{examId}~1submit"
           HttpMethod: POST
-          ThrottlingRateLimit: 12
-          ThrottlingBurstLimit: 2
+          ThrottlingRateLimit: 20
+          ThrottlingBurstLimit: 5
           MetricsEnabled: true
         - ResourcePath: "/~1results~1{submissionId}"
           HttpMethod: GET
-          ThrottlingRateLimit: 12
-          ThrottlingBurstLimit: 1
+          ThrottlingRateLimit: 20
+          ThrottlingBurstLimit: 5
           MetricsEnabled: true
       Tags:
         - Key: Project

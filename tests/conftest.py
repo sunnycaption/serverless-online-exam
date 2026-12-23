@@ -106,6 +106,17 @@ def context():
     return fakes.FakeContext()
 
 
+def load_script(relative):
+    """Import a script by path; load-tests/ and scripts/ are not packages."""
+    import importlib.util
+
+    path = os.path.join(ROOT, relative)
+    spec = importlib.util.spec_from_file_location(os.path.basename(path)[:-3], path)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
 def api_event(method, resource, body=None, path_params=None, token=None, query=None):
     """Build an API Gateway REST proxy event."""
     import json

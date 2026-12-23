@@ -6,9 +6,8 @@ Locust writes <prefix>_stats.csv (totals per endpoint) and, with
 and reports, per run: achieved throughput, the throttle rate, latency
 percentiles, and when throttling began.
 
-It also compares every run against the prediction in
-load-tests/results/model-prediction.json, so the report can state whether the
-system behaved as the capacity model said it would.
+It also ties every refusal the client saw to what CloudWatch counted, and compares
+each run with model-prediction.json in the same folder, when there is one.
 
 Usage:
   python3 load-tests/analyze_results.py load-tests/results
@@ -200,37 +199,16 @@ def main():
                   % (endpoint["name"][:28], endpoint["requests"], endpoint["rps"],
                      endpoint["median"], endpoint["p95"]))
 
-    if prediction:
-        print("\n" + "=" * 100)
-        print(" Measured against the capacity model")
-        print("=" * 100)
-        rows = prediction.get("capacity", {}).get("rows", [])
-        target = next((r for r in rows if r["targetThrottlePercent"] == 1.0), None)
-        if target:
-            print("  Erlang-B predicted %d sustainable users at a 1%% throttle budget (%.1f req/s)."
-                  % (target["sustainableUsers"], target["requestsPerSecond"]))
-        measured = [run["users"] for run in runs if run["throttlePercent"] <= 1.0]
-        if measured:
-            print("  Measured: throttling stayed at or below 1%% up to %d users." % max(measured))
-        over = [run for run in runs if run["throttlePercent"] > 1.0]
-        if over:
-            print("  Measured: throttling first exceeded 1%% at %d users (%.2f%%)."
-                  % (over[0]["users"], over[0]["throttlePercent"]))
-        print("\n  Per-run comparison with the simulation:")
-        by_users = {r["simulatedUsers"]: r for r in prediction.get("runs", [])}
-        print("    %-9s %-14s %-14s %-14s %s"
-              % ("users", "predicted r/s", "measured r/s", "pred throttle%", "meas throttle%"))
+    predicted = {row["name"]: row for row in prediction.get("runs", []) if "name" in row}
+    if predicted:
+        print("\nAgainst the prediction written before the run (predicted / measured):")
+        print("  %-14s %-20s %-20s %s" % ("users", "requests", "429, route limit", "429, Lambda full"))
         for run in runs:
-            predicted = by_users.get(run["users"])
-            if predicted:
-                print("    %-9d %-14s %-14s %-14s %s"
-                      % (run["users"], predicted["acceptedPerSecond"], run["rps"],
-                         predicted["throttleRatePercent"], run["throttlePercent"]))
-            else:
-                print("    %-9d %-14s %-14s %-14s %s"
-                      % (run["users"], "not modelled", run["rps"], "-", run["throttlePercent"]))
-        print("\n  A large gap means an assumption in ServiceModel is wrong. Replace the")
-        print("  service times with the measured CloudWatch Duration and re-run the model.")
+            row = predicted.get(run["name"])
+            if row:
+                print("  %-14s %6d / %-11d %6d / %-11d %6d / %d" % (
+                    run["name"], row["requests"], run["requests"], row["routeLimited"],
+                    run["throttled"] - run["lambdaFull"], row["refused"], run["lambdaFull"]))
 
     print("\nRemember to attach, for each run: the Locust HTML report, the CloudWatch")
     print("dashboard screenshot showing Throttles and ConcurrentExecutions, and the")

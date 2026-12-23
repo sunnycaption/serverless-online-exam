@@ -2,7 +2,6 @@
 import json
 import os
 import pathlib
-import re
 import subprocess
 import sys
 
@@ -83,16 +82,18 @@ def test_grading_never_pulls_more_batches_than_it_has_instances():
     assert template["Parameters"]["GradingReservedConcurrency"]["Default"] >= 2
 
 
-def test_submissions_routes_have_their_own_limits():
-    text = TEMPLATE.read_text(encoding="utf-8")
-    settings = text[text.index("      MethodSettings:"):]
-    settings = settings[:settings.index("      Tags:")]
-    for path in ("/~1exams~1{examId}~1start", "/~1exams~1{examId}~1submit",
-                 "/~1results~1{submissionId}"):
-        assert '"%s"' % path in settings
-    bursts = [int(n) for n in re.findall(r"ThrottlingBurstLimit: (\d+)", settings)]
-    reserve = load_template()["Parameters"]["SubmissionsReservedConcurrency"]["Default"]
-    assert len(bursts) == 3 and sum(bursts) <= reserve
+def test_route_limits_stay_below_what_the_exam_function_can_serve():
+    template = load_template()
+    instances = template["Parameters"]["SubmissionsReservedConcurrency"]["Default"]
+    settings = {entry["ResourcePath"]: entry for entry in
+                template["Resources"]["ApiStage"]["Properties"]["MethodSettings"]}
+    routes = [settings[path] for path in ("/~1exams~1{examId}~1start", "/~1exams~1{examId}~1submit",
+                                          "/~1results~1{submissionId}")]
+    slowest_request = 0.074  # seconds, at 256 MB; the function now has more CPU
+    assert sum(route["ThrottlingRateLimit"] for route in routes) < instances / slowest_request
+    # Fewer than the instances refuses students while Lambda is idle; more at once
+    # would only be refused one step later.
+    assert {route["ThrottlingBurstLimit"] for route in routes} == {instances}
 
 
 def test_a_full_lambda_reaches_the_client_as_429():
