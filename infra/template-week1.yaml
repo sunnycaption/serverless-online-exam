@@ -118,6 +118,19 @@ Parameters:
     Default: 200
     Description: Burst bucket size for the stage throttle.
 
+  # Start and submit get a lower limit than the stage. Ten Lambda slots at about
+  # 0.12 s per call serve about 83 requests per second, so 40 keeps API Gateway
+  # answering 429 itself. Above the Lambda limit the client would see a 500.
+  AttemptThrottleRateLimit:
+    Type: Number
+    Default: 40
+    Description: Steady-state requests per second on POST start and submit.
+
+  AttemptThrottleBurstLimit:
+    Type: Number
+    Default: 40
+    Description: Burst bucket size on POST start and submit.
+
   AlertEmail:
     Type: String
     Default: ""
@@ -885,6 +898,17 @@ Resources:
           HttpMethod: "*"
           ThrottlingRateLimit: !Ref ApiThrottleRateLimit
           ThrottlingBurstLimit: !Ref ApiThrottleBurstLimit
+          MetricsEnabled: true
+        # "~1" stands for "/" in the path key, as API Gateway expects.
+        - ResourcePath: "~1exams~1{examId}~1start"
+          HttpMethod: POST
+          ThrottlingRateLimit: !Ref AttemptThrottleRateLimit
+          ThrottlingBurstLimit: !Ref AttemptThrottleBurstLimit
+          MetricsEnabled: true
+        - ResourcePath: "~1exams~1{examId}~1submit"
+          HttpMethod: POST
+          ThrottlingRateLimit: !Ref AttemptThrottleRateLimit
+          ThrottlingBurstLimit: !Ref AttemptThrottleBurstLimit
           MetricsEnabled: true
       Tags:
         - Key: Project

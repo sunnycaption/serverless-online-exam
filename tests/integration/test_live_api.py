@@ -195,13 +195,25 @@ def test_csv_export(admin, published_exam):
     assert "submissionId" in downloaded.text.splitlines()[0]
 
 
-def test_throttling_returns_429_under_a_burst(student):
-    """Confirms the API Gateway stage throttle is actually in force. Marked
-    xfail-tolerant because a small burst may legitimately stay under the limit."""
-    statuses = [get("/exams", token=student).status_code for _ in range(40)]
-    assert set(statuses) <= {200, 429}
-    if 429 not in statuses:
-        pytest.skip("burst of 40 stayed within the configured throttle")
+def test_throttling_returns_429_under_a_burst():
+    """120 requests in parallel to POST /exams/{id}/start. The method throttle is
+    40 req/s with burst 40, so API Gateway must answer 429 itself for the
+    excess. Requests it lets through reach Lambda and get 401 (no token). A 500
+    would mean the Lambda reserve was hit first, which is the failure this
+    throttle exists to prevent."""
+    from concurrent.futures import ThreadPoolExecutor
+
+    def hit(_):
+        return requests.post("%s/exams/x/start" % BASE_URL, json={}, timeout=TIMEOUT)
+
+    with ThreadPoolExecutor(max_workers=40) as pool:
+        responses = list(pool.map(hit, range(120)))
+    statuses = [r.status_code for r in responses]
+    gateway_429 = [r for r in responses
+                   if r.status_code == 429 and "Too Many Requests" in r.text]
+    assert 500 not in statuses, statuses
+    assert gateway_429, "no 429 from API Gateway: method throttle not in force"
+    assert set(statuses) <= {401, 429}, sorted(set(statuses))
 
 
 @needs_admin
