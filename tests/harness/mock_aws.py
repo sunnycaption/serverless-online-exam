@@ -113,10 +113,6 @@ def main():
         return 0
 
     # --- cloudformation ---------------------------------------------------
-    if argv[:2] == ["cloudformation", "validate-template"]:
-        out(json.dumps({"Parameters": [], "Description": "mock"}))
-        return 0
-
     if argv[:2] == ["cloudformation", "deploy"]:
         template = argv[argv.index("--template-file") + 1]
         if os.path.getsize(template) > 51200 and "--s3-bucket" not in argv:

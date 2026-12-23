@@ -34,13 +34,11 @@ bash infra/cleanup.sh                  # asks for typed confirmation
    three things the assignment requires evidence to show.
 2. **Locates `LabRole`.** Tries `iam:GetRole`; if denied (normal in the lab),
    falls back to `arn:aws:iam::<account>:role/LabRole`.
-3. **Validates the template twice**: locally with
-   `infra/validate_template.py`, then with `aws cloudformation
-   validate-template`. The local validator catches things the AWS one does not:
-   IAM resources, concurrency above 10, missing tags, DynamoDB attribute
-   mismatches, missing environment variables, and API routes that no handler
-   implements. Validating before uploading anything is much cheaper than a
-   failed stack.
+3. **Validates the template** with `infra/validate_template.py`. It catches
+   things `aws cloudformation validate-template` does not: IAM resources,
+   concurrency above 10, missing tags, DynamoDB attribute mismatches, missing
+   environment variables, and API routes that no handler implements. Validating
+   before uploading anything is much cheaper than a failed stack.
 4. **Creates the JWT signing key** as an SSM SecureString if absent, then
    **reads it back with decryption**. Failing here costs seconds; failing inside
    Lambda after the stack is up costs a debugging session.
@@ -52,8 +50,9 @@ bash infra/cleanup.sh                  # asks for typed confirmation
 8. **Uploads each zip under a content-hash key.** This matters: uploading to a
    fixed key would leave CloudFormation seeing no change and the old code still
    running. The hash in the key is what makes an update actually update.
-9. **Deploys the stack.** No `--capabilities` flag is needed, because the
-   template creates no IAM resources.
+9. **Deploys the stack.** The template goes through the code bucket, because AWS
+   takes no more than 51,200 bytes of template directly. No `--capabilities` flag
+   is needed, because the template creates no IAM resources.
 10. **Explicitly redeploys the API stage.** `AWS::ApiGateway::Deployment` is an
     immutable snapshot: editing the OpenAPI body updates the `RestApi` but does
     **not** replace the Deployment, so the stage would keep serving the old
@@ -63,7 +62,7 @@ bash infra/cleanup.sh                  # asks for typed confirmation
 
 ## 2a. The scripts have been dry-run, not just written
 
-`deploy.sh` makes 23 AWS calls in a specific order, and `verify.sh` runs over 40
+`deploy.sh` makes about 20 AWS calls in a specific order, and `verify.sh` runs 39
 checks. A single malformed argument in either costs a whole lab session to
 discover, so both were executed end to end against
 `tests/harness/mock_aws.py`, a stand-in CLI that answers every call and records
@@ -73,7 +72,7 @@ What that confirmed:
 
 * `deploy.sh` completes and exits 0, including the path where the lab denies
   `iam:GetRole` and the conventional `LabRole` ARN has to be assumed;
-* all 13 parameter overrides match parameters the template actually declares,
+* all parameter overrides match parameters the template actually declares,
   and every template parameter without a `Default` is supplied;
 * the ordering is safe: identity, then validate, then upload, then deploy, then
   redeploy the stage, with the signing key proven readable before anything

@@ -172,10 +172,9 @@ def test_call_ordering_is_safe(deploy_run):
     """Validate before uploading, upload before deploying, redeploy the stage
     after the stack, and prove the secret is readable before anything depends
     on it."""
-    _, calls = deploy_run
+    result, calls = deploy_run
     version = find(calls, "--version")[0]
     identity = find(calls, "sts", "get-caller-identity")[0]
-    validate = find(calls, "cloudformation", "validate-template")[0]
     upload = find(calls, "s3", "cp")[0]
     deploy = find(calls, "cloudformation", "deploy")[0]
     redeploy = find(calls, "apigateway", "create-deployment")[0]
@@ -183,9 +182,11 @@ def test_call_ordering_is_safe(deploy_run):
 
     assert version == 0, "the CLI's presence should be checked first"
     assert version < identity, "check the CLI exists before calling it"
-    assert identity < validate < upload < deploy < redeploy, (
-        "unsafe ordering: identity=%d validate=%d upload=%d deploy=%d redeploy=%d"
-        % (identity, validate, upload, deploy, redeploy))
+    assert identity < upload < deploy < redeploy, (
+        "unsafe ordering: identity=%d upload=%d deploy=%d redeploy=%d"
+        % (identity, upload, deploy, redeploy))
+    validated = result.stdout.index("All checks passed.")
+    assert validated < result.stdout.index("Uploading function code")
     assert read_back < deploy, "the signing key must be proven readable before deploying"
 
 

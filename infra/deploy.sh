@@ -59,10 +59,6 @@ fi
 # --- validate locally before spending a deployment -------------------------
 say "Validating the template"
 python3 "${ROOT}/infra/validate_template.py"
-aws cloudformation validate-template \
-    --template-body "file://${ROOT}/infra/template-week1.yaml" \
-    --region "${REGION}" >/dev/null \
-  && echo "aws cloudformation validate-template: OK"
 
 # --- JWT signing key in SSM Parameter Store --------------------------------
 say "JWT signing key"
