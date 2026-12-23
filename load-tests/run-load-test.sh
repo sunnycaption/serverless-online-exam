@@ -17,7 +17,7 @@
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-RESULTS="${ROOT}/load-tests/results"
+RESULTS="${RESULTS:-${ROOT}/load-tests/results}"
 BASE_URL="${API_BASE_URL:-}"
 USERS="${USERS:-200}"
 SPAWN_RATE="${SPAWN_RATE:-20}"

@@ -19,7 +19,7 @@ set -uo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "${ROOT}"
-OUT="${ROOT}/evidence/week2"
+OUT="${OUT:-${ROOT}/evidence/week2}"
 PROJECT="${PROJECT_NAME:-serverless-online-exam}"
 STAGE="${STAGE:-dev}"
 REGION="${AWS_REGION:-${AWS_DEFAULT_REGION:-us-east-1}}"
@@ -61,13 +61,18 @@ header() {
   } > "$1"
 }
 
-# run <name> <command...>: run, tee into evidence/week2/<name>.txt, keep exit code
+# The repository is public: no e-mail address and no login token in a transcript.
+redact() {
+  sed -uE 's/[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/<email>/g; s/eyJ[A-Za-z0-9_-]+(\.[A-Za-z0-9_-]+)*/<token>/g'
+}
+
+# run <name> <command...>: run, tee into ${OUT}/<name>.txt, keep exit code
 run() {
   local name="$1"; shift
   local file="${OUT}/${name}.txt"
   header "${file}"
   echo; echo ">>> ${name}: $*"
-  "$@" 2>&1 | tee -a "${file}"
+  "$@" 2>&1 | redact | tee -a "${file}"
   local status="${PIPESTATUS[0]}"
   echo "exit status: ${status}" | tee -a "${file}"
   return "${status}"
@@ -144,6 +149,9 @@ step_metrics() {
   run 09-cloudwatch-metrics python3 load-tests/fetch_cloudwatch.py --minutes 20 \
     --output "${OUT}/cloudwatch-u${LOAD_USERS}.json"
 }
+
+# scripts/run-week3.sh sources this file for the functions above.
+[[ "${BASH_SOURCE[0]}" == "$0" ]] || return 0
 
 preflight
 steps=("$@")
