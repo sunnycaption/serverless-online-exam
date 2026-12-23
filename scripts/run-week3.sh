@@ -66,9 +66,9 @@ PYTHON
 step_burst() { run 04-burst burst; }
 
 # A crashed function and a full one have the same response type in API Gateway, so both
-# reach the client as 429. The alarm lambda-errors has to tell them apart (17-alarms).
+# reach the client as 429. The alarm lambda-errors has to tell them apart.
 crash() {
-  local name="${STACK}-reports" url handler healthy broken restored
+  local name="${STACK}-reports" url handler healthy broken restored since alarm=""
   url="$(api_url)/reports/exams/x/stats"
   handler="$(aws lambda get-function-configuration --function-name "${name}" --region "${REGION}" \
     --query Handler --output text)" || return
@@ -81,10 +81,22 @@ crash() {
   echo "GET /reports/exams/x/stats without a token. HTTP 401 means the function answered."
   healthy="$(call)"; echo "healthy:  ${healthy}"
   point_to broken.nope
+  since="$(date -u +%FT%TZ)"
   broken="$(call)"; echo "crashing: ${broken}"
   point_to "${handler}"
   restored="$(call)"; echo "restored: ${restored}"
-  [[ "${healthy}" == *"HTTP 401" && "${broken}" != *"HTTP 401" && "${restored}" == *"HTTP 401" ]]
+  echo "Crashed at ${since}. The alarm lambda-errors, checked for up to 5 minutes:"
+  for _ in {1..20}; do
+    alarm="$(aws cloudwatch describe-alarm-history --alarm-name "${STACK}-lambda-errors" \
+      --history-item-type StateUpdate --start-date "${since}" --region "${REGION}" \
+      --query "AlarmHistoryItems[?contains(HistorySummary, 'to ALARM')].[Timestamp,HistorySummary]" \
+      --output text)"
+    [[ -z "${alarm}" ]] || break
+    sleep 15
+  done
+  echo "${alarm:-no alarm}"
+  [[ "${healthy}" == *"HTTP 401" && "${broken}" != *"HTTP 401" && "${restored}" == *"HTTP 401" \
+     && -n "${alarm}" ]]
 }
 step_crash() { run 04-crashed-function crash; }
 

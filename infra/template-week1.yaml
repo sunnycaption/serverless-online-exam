@@ -981,6 +981,10 @@ Resources:
   # TreatMissingData: notBreaching is deliberate. These metrics are only
   # published when the event happens, so "no data" means "nothing went wrong",
   # not "unknown". Without this the alarms would sit in INSUFFICIENT_DATA.
+  #
+  # Alarms that count events look at the last five minutes and need one bad minute.
+  # With a window of one minute, a count that arrived after that minute was judged
+  # raised no alarm: the crash of 2026-12-23, 17:39 UTC went unnoticed.
   # -------------------------------------------------------------------------
   SubmissionsThrottleAlarm:
     Type: AWS::CloudWatch::Alarm
@@ -997,7 +1001,8 @@ Resources:
           Value: !Ref SubmissionsFunction
       Statistic: Sum
       Period: 60
-      EvaluationPeriods: 1
+      EvaluationPeriods: 5
+      DatapointsToAlarm: 1
       Threshold: 1
       ComparisonOperator: GreaterThanOrEqualToThreshold
       TreatMissingData: notBreaching
@@ -1016,7 +1021,8 @@ Resources:
       MetricName: Errors
       Statistic: Sum
       Period: 60
-      EvaluationPeriods: 1
+      EvaluationPeriods: 5
+      DatapointsToAlarm: 1
       Threshold: 1
       ComparisonOperator: GreaterThanOrEqualToThreshold
       TreatMissingData: notBreaching
@@ -1055,7 +1061,8 @@ Resources:
           Value: !Ref AuthFunction
       Statistic: Sum
       Period: 60
-      EvaluationPeriods: 1
+      EvaluationPeriods: 5
+      DatapointsToAlarm: 1
       Threshold: 1
       ComparisonOperator: GreaterThanOrEqualToThreshold
       TreatMissingData: notBreaching
@@ -1073,7 +1080,8 @@ Resources:
           Value: !Ref AuthFunction
       Statistic: Sum
       Period: 60
-      EvaluationPeriods: 1
+      EvaluationPeriods: 5
+      DatapointsToAlarm: 1
       Threshold: 3
       ComparisonOperator: GreaterThanOrEqualToThreshold
       TreatMissingData: notBreaching
@@ -1093,7 +1101,8 @@ Resources:
           Value: !Ref GradingFunction
       Statistic: Sum
       Period: 60
-      EvaluationPeriods: 1
+      EvaluationPeriods: 5
+      DatapointsToAlarm: 1
       Threshold: 1
       ComparisonOperator: GreaterThanOrEqualToThreshold
       TreatMissingData: notBreaching
@@ -1111,7 +1120,8 @@ Resources:
           Value: !Ref GradingFunction
       Statistic: Sum
       Period: 60
-      EvaluationPeriods: 1
+      EvaluationPeriods: 5
+      DatapointsToAlarm: 1
       Threshold: 1
       ComparisonOperator: GreaterThanOrEqualToThreshold
       TreatMissingData: notBreaching
@@ -1175,7 +1185,8 @@ Resources:
           Value: !Ref Stage
       Statistic: Sum
       Period: 60
-      EvaluationPeriods: 1
+      EvaluationPeriods: 5
+      DatapointsToAlarm: 1
       Threshold: 5
       ComparisonOperator: GreaterThanOrEqualToThreshold
       TreatMissingData: notBreaching

@@ -99,7 +99,7 @@ def test_grading_never_pulls_more_batches_than_it_has_instances():
 
 def test_grading_keeps_up_with_the_submit_route():
     """Otherwise the queue grows for as long as students hand in papers. On 2026-12-23 it
-    did, at 1,000 users: 2 instances, 10 papers at a time (evidence/week3/after/slow-grading)."""
+    did, at 1,000 users: 2 instances, 10 papers at a time (evidence/week3/after/run2)."""
     template = load_template()
     mapping = template["Resources"]["GradingEventSourceMapping"]["Properties"]
     memory = template["Resources"]["GradingFunction"]["Properties"]["MemorySize"]
@@ -146,6 +146,17 @@ def test_a_crash_in_any_function_raises_an_alarm():
     assert "Dimensions" not in alarm, "without a dimension the metric covers every function"
     assert alarm["Threshold"] == 1
     assert alarm["AlarmActions"] == ["AlertsTopic"]
+
+
+def test_alarms_that_count_events_also_see_counts_that_arrive_late():
+    """The crash of 2026-12-23, 17:39 UTC reached CloudWatch after the alarm had judged that
+    minute, so nobody was told. One bad minute out of the last five is enough now."""
+    alarms = [resource["Properties"] for resource in load_template()["Resources"].values()
+              if resource["Type"] == "AWS::CloudWatch::Alarm"]
+    counting = [alarm for alarm in alarms if alarm.get("Statistic") == "Sum" and alarm["Threshold"] <= 5]
+    assert len(counting) == 7
+    for alarm in counting:
+        assert (alarm.get("DatapointsToAlarm"), alarm["EvaluationPeriods"]) == (1, 5), alarm["AlarmName"]
 
 
 def test_any_other_gateway_error_names_its_type():
