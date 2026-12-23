@@ -207,7 +207,12 @@ aws cloudformation deploy \
     "CodeKeyReports=${CODE_KEYS[reports]}" \
     "JwtSecretParam=${SECRET_PARAM}" \
     "AdminCodeParam=${ADMIN_CODE_PARAM}" \
+    "ApiThrottleRateLimit=40" \
+    "ApiThrottleBurstLimit=40" \
     "AlertEmail=${ALERT_EMAIL}"
+# Passed explicitly: `aws cloudformation deploy` keeps the previous value of any
+# parameter it is not given, so the stage kept the old 100/200 limit after the
+# template default changed.
 
 # --- force the stage to serve the current API definition -------------------
 # AWS::ApiGateway::Deployment is an immutable snapshot. Editing the OpenAPI
