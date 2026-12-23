@@ -2,6 +2,7 @@
 import pytest
 
 from conftest import load_script
+from test_validate_template import load_template
 
 model = load_script("load-tests/concurrency_model.py")
 WEEK2 = model.MEASURED_RUNS[0]["settings"]
@@ -45,6 +46,19 @@ def test_the_first_request_of_every_user_also_opens_a_connection():
     142 ms was predicted without them, 200 to 210 ms were measured."""
     fast = dict(RAMP, slots=5, service_scale=0.31, first_request=0.74, warm=True)
     assert model.simulate(**fast)["p95Ms"] == pytest.approx(210, rel=0.10)
+
+
+def test_route_limits_turn_away_the_rush_but_not_a_steady_exam():
+    """1,000 students send 18 requests/s to each route. The first limit of 20 was meant for
+    requests of 78 ms and would refuse one in five, although Lambda now needs only 24 ms."""
+    settings = load_template()["Resources"]["ApiStage"]["Properties"]["MethodSettings"]
+    limits = {route: next((entry["ThrottlingRateLimit"], entry["ThrottlingBurstLimit"])
+                          for entry in settings if route in entry["ResourcePath"])
+              for route in ("start", "submit", "results")}
+    assert limits == model.LIMITS_NOW
+    run = model.simulate(1000, 100, 1050, 10, 5, route_limits=limits, service_scale=0.31,
+                         first_request=0.74, warm=True, resend_submit=True)
+    assert run["routeLimited"] < 0.12 * run["requests"]
 
 
 def test_erlang_b_limits_quoted_in_the_template():

@@ -57,7 +57,7 @@ REQUESTS_PER_PASS = 3
 PASS_SECONDS = 5 * sum(WAIT) / 2 + sum(READING) / 2 + sum(SERVICE.values()) + 3 * OUTSIDE_LAMBDA
 
 LIMITS_1223 = {"start": (25, 3), "submit": (25, 3), "results": (25, 3)}
-LIMITS_NOW = {"start": (20, 5), "submit": (20, 5), "results": (20, 5)}
+LIMITS_NOW = {"start": (40, 5), "submit": (40, 5), "results": (40, 5)}
 
 # API Gateway returned no 429 at all in the 200-user run, so that run is modelled
 # without its limits.

@@ -120,7 +120,7 @@ def test_route_limits_stay_below_what_the_exam_function_can_serve():
                 template["Resources"]["ApiStage"]["Properties"]["MethodSettings"]}
     routes = [settings[path] for path in ("/~1exams~1{examId}~1start", "/~1exams~1{examId}~1submit",
                                           "/~1results~1{submissionId}")]
-    slowest_request = 0.078  # seconds, the busiest minutes of 2026-12-23 at 256 MB
+    slowest_request = 0.025  # seconds, the busiest minutes of 2026-12-23 at 1,024 MB
     assert sum(route["ThrottlingRateLimit"] for route in routes) < instances / slowest_request
     # Fewer than the instances refuses students while Lambda is idle; more at once
     # would only be refused one step later.

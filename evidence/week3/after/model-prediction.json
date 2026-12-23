@@ -1,105 +1,105 @@
 {
   "assumptions": {
     "slots": 5,
-    "serviceScale": 0.45,
-    "firstRequestSeconds": 1.0,
+    "serviceScale": 0.31,
+    "firstRequestSeconds": 0.74,
     "routeLimits": {
       "start": [
-        20,
+        40,
         5
       ],
       "submit": [
-        20,
+        40,
         5
       ],
       "results": [
-        20,
+        40,
         5
       ]
     }
   },
   "capacity": {
     "slots": 5,
-    "meanServiceMs": 33.4,
+    "meanServiceMs": 23.0,
     "rows": [
       {
         "refusedPercent": 0.1,
         "erlangs": 0.76,
-        "requestsPerSecond": 22.8,
-        "loopingUsers": 424
+        "requestsPerSecond": 33.1,
+        "loopingUsers": 616
       },
       {
         "refusedPercent": 1.0,
         "erlangs": 1.36,
-        "requestsPerSecond": 40.7,
-        "loopingUsers": 758
+        "requestsPerSecond": 59.1,
+        "loopingUsers": 1101
       },
       {
         "refusedPercent": 5.0,
         "erlangs": 2.22,
-        "requestsPerSecond": 66.3,
-        "loopingUsers": 1236
+        "requestsPerSecond": 96.3,
+        "loopingUsers": 1795
       }
     ]
   },
   "runs": [
     {
-      "requests": 3326,
-      "papers": 1028,
-      "refused": 5,
+      "requests": 3336,
+      "papers": 1033,
+      "refused": 0,
       "routeLimited": 150,
       "attemptLimit": 0,
       "papersLost": 0,
-      "refusedPercent": 4.66,
+      "refusedPercent": 4.5,
       "requestsPerSecond": 11.1,
       "peakLambdas": 5,
-      "p50Ms": 107,
-      "p95Ms": 142,
+      "p50Ms": 101,
+      "p95Ms": 201,
       "name": "200 cold",
       "users": 200
     },
     {
-      "requests": 3354,
-      "papers": 1035,
-      "refused": 2,
-      "routeLimited": 155,
+      "requests": 3375,
+      "papers": 1047,
+      "refused": 1,
+      "routeLimited": 150,
       "attemptLimit": 0,
       "papersLost": 0,
-      "refusedPercent": 4.68,
+      "refusedPercent": 4.47,
       "requestsPerSecond": 11.2,
       "peakLambdas": 5,
-      "p50Ms": 106,
-      "p95Ms": 142,
+      "p50Ms": 101,
+      "p95Ms": 201,
       "name": "200 warm",
       "users": 200
     },
     {
-      "requests": 8589,
-      "papers": 2534,
+      "requests": 8385,
+      "papers": 2558,
       "refused": 3,
-      "routeLimited": 775,
+      "routeLimited": 484,
       "attemptLimit": 0,
       "papersLost": 0,
-      "refusedPercent": 9.06,
-      "requestsPerSecond": 28.6,
+      "refusedPercent": 5.81,
+      "requestsPerSecond": 27.9,
       "peakLambdas": 5,
-      "p50Ms": 107,
-      "p95Ms": 142,
+      "p50Ms": 101,
+      "p95Ms": 201,
       "name": "500 warm",
       "users": 500
     },
     {
-      "requests": 18977,
-      "papers": 4640,
-      "refused": 281,
-      "routeLimited": 4148,
+      "requests": 17277,
+      "papers": 4898,
+      "refused": 81,
+      "routeLimited": 1636,
       "attemptLimit": 0,
       "papersLost": 0,
-      "refusedPercent": 23.34,
-      "requestsPerSecond": 63.3,
+      "refusedPercent": 9.94,
+      "requestsPerSecond": 57.6,
       "peakLambdas": 5,
-      "p50Ms": 107,
-      "p95Ms": 142,
+      "p50Ms": 100,
+      "p95Ms": 201,
       "name": "1000 warm",
       "users": 1000
     }
