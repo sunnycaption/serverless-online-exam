@@ -150,15 +150,22 @@ first_requests() { # first_requests <label> <from> <to>
     --end-time "$(date -u -d "$3" +%s)000" --query 'events[].[message]' --output text \
     | grep -o 'Duration: .*' | sed -E 's/Billed Duration: [0-9]+ ms//; s/Max Memory Used: [0-9]+ MB//' | tr -s '[:blank:]' ' '
 }
+auth_per_hour() { # auth_per_hour <metric> <statistic>
+  aws cloudwatch get-metric-statistics --namespace AWS/Lambda --metric-name "$1" --region "${REGION}" \
+    --dimensions "Name=FunctionName,Value=${STACK}-auth" --statistics "$2" --period 3600 \
+    --start-time 2026-12-23T12:00:00Z --end-time "$(date -u +%FT%TZ)" \
+    --query "sort_by(Datapoints,&Timestamp)[].[Timestamp,$2]" --output text
+}
 start_up() {
   echo "First request of every new submissions instance, from the REPORT lines"
   first_requests "2026-12-23, 200 users, 256 MB" 2026-12-23T12:36:00Z 2026-12-23T12:38:00Z
   first_requests "this run" "-3 hours" now
-  echo "--- auth function, per hour: requests, mean ms (512 MB on 2026-12-23, 1769 MB now)"
-  aws cloudwatch get-metric-statistics --namespace AWS/Lambda --metric-name Duration --region "${REGION}" \
-    --dimensions "Name=FunctionName,Value=${STACK}-auth" --statistics SampleCount Average --period 3600 \
-    --start-time 2026-12-23T12:00:00Z --end-time "$(date -u +%FT%TZ)" \
-    --query 'sort_by(Datapoints,&Timestamp)[].[Timestamp,SampleCount,Average]' --output text
+  echo "--- auth function, mean ms per hour (512 MB in the first run, 1,769 MB from 16:00 UTC on)"
+  auth_per_hour Duration Average
+  echo "--- auth function, requests served per hour"
+  auth_per_hour Invocations Sum
+  echo "--- auth function, requests refused per hour because its instances were busy"
+  auth_per_hour Throttles Sum
 }
 alarms() {
   local kind
@@ -185,7 +192,7 @@ billing() {
   aws ce get-cost-and-usage --time-period "Start=2026-12-17,End=${until}" --granularity DAILY \
     --metrics UnblendedCost --filter "${usage}" \
     --query 'ResultsByTime[].[TimePeriod.Start,Total.UnblendedCost.Amount]' --output text
-  echo "--- 2026-12-23 (three load runs) by service"
+  echo "--- 2026-12-23 by service"
   aws ce get-cost-and-usage --time-period Start=2026-12-23,End=2026-12-24 --granularity DAILY \
     --metrics UnblendedCost --filter "${usage}" --group-by Type=DIMENSION,Key=SERVICE \
     --query 'ResultsByTime[].Groups[].[Keys[0],Metrics.UnblendedCost.Amount]' --output text
