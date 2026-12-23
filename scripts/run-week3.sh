@@ -65,6 +65,29 @@ PYTHON
 }
 step_burst() { run 04-burst burst; }
 
+# A crashed function and a full one have the same response type in API Gateway, so both
+# reach the client as 429. The alarm lambda-errors has to tell them apart (17-alarms).
+crash() {
+  local name="${STACK}-reports" url handler healthy broken restored
+  url="$(api_url)/reports/exams/x/stats"
+  handler="$(aws lambda get-function-configuration --function-name "${name}" --region "${REGION}" \
+    --query Handler --output text)" || return
+  call() { curl -s -w ' HTTP %{http_code}' "${url}"; }
+  point_to() {
+    aws lambda update-function-configuration --function-name "${name}" --handler "$1" \
+      --region "${REGION}" --query Handler --output text
+    aws lambda wait function-updated --function-name "${name}" --region "${REGION}"
+  }
+  echo "GET /reports/exams/x/stats without a token. HTTP 401 means the function answered."
+  healthy="$(call)"; echo "healthy:  ${healthy}"
+  point_to broken.nope
+  broken="$(call)"; echo "crashing: ${broken}"
+  point_to "${handler}"
+  restored="$(call)"; echo "restored: ${restored}"
+  [[ "${healthy}" == *"HTTP 401" && "${broken}" != *"HTTP 401" && "${restored}" == *"HTTP 401" ]]
+}
+step_crash() { run 04-crashed-function crash; }
+
 step_tests() {
   export API_BASE_URL ADMIN_REGISTRATION_CODE
   API_BASE_URL="$(api_url)"; ADMIN_REGISTRATION_CODE="$(admin_code)"
@@ -181,10 +204,10 @@ step_wrapup() {
 }
 
 preflight
-"${PY}" -c 'import locust, pytest, requests, yaml' \
-  || die "first run: ${PY} -m pip install --user locust pytest requests pyyaml"
+"${PY}" -c 'import jwt, locust, pytest, requests, yaml' \
+  || die "first run: ${PY} -m pip install --user locust pytest requests pyyaml pyjwt"
 steps=("$@")
-[[ ${#steps[@]} -gt 0 ]] || steps=(deploy verify unit burst tests expired seed cold warm u500 u1000 wrapup)
+[[ ${#steps[@]} -gt 0 ]] || steps=(deploy verify unit burst crash tests expired seed cold warm u500 u1000 wrapup)
 failed=""
 for step in "${steps[@]}"; do
   declare -F "step_${step}" >/dev/null || die "unknown step: ${step}"

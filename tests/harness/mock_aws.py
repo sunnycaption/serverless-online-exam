@@ -240,7 +240,7 @@ def main():
         return 0
 
     if argv[:2] == ["cloudwatch", "describe-alarms"]:
-        names = ["submissions-throttled", "submissions-errors", "submissions-slow",
+        names = ["submissions-throttled", "lambda-errors", "submissions-slow",
                  "auth-throttled", "auth-errors", "grading-errors", "grading-throttled",
                  "dlq-not-empty", "grading-backlog", "api-5xx", "api-4xx", "api-latency"]
         out(json.dumps({"MetricAlarms": [

@@ -114,7 +114,7 @@ def test_route_limits_stay_below_what_the_exam_function_can_serve():
 def test_a_full_lambda_reaches_the_client_as_429():
     """Lambda refuses with 429 when no instance is free; API Gateway hid that as a 500."""
     body = load_template()["Resources"]["RestApi"]["Properties"]["Body"]
-    reply = body["x-amazon-apigateway-gateway-responses"]["API_CONFIGURATION_ERROR"]
+    reply = body["x-amazon-apigateway-gateway-responses"]["INTEGRATION_FAILURE"]
     assert reply["statusCode"] == "429"
     assert reply["responseParameters"]["gatewayresponse.header.Retry-After"] == "'2'"
     assert json.loads(reply["responseTemplates"]["application/json"]) == {"error": {
@@ -122,9 +122,19 @@ def test_a_full_lambda_reaches_the_client_as_429():
         "message": "All exam servers are busy. Retry in a few seconds."}}
 
 
+def test_a_crash_in_any_function_raises_an_alarm():
+    """A crashed function has the same response type as a full one, so the client gets
+    429 for both and the 5xx alarm stays quiet. This alarm is what tells them apart."""
+    alarm = load_template()["Resources"]["LambdaErrorsAlarm"]["Properties"]
+    assert (alarm["Namespace"], alarm["MetricName"]) == ("AWS/Lambda", "Errors")
+    assert "Dimensions" not in alarm, "without a dimension the metric covers every function"
+    assert alarm["Threshold"] == 1
+    assert alarm["AlarmActions"] == ["AlertsTopic"]
+
+
 def test_any_other_gateway_error_names_its_type():
-    """AWS does not document which type a full Lambda produces. If the 429 above is
-    attached to the wrong one, the reply itself says which one it should have been."""
+    """AWS does not document which type a full Lambda produces. This reply showed it on
+    2026-12-23, when the 429 above was still attached to API_CONFIGURATION_ERROR."""
     body = load_template()["Resources"]["RestApi"]["Properties"]["Body"]
     reply = body["x-amazon-apigateway-gateway-responses"]["DEFAULT_5XX"]
     assert "statusCode" not in reply, "every error would get the same status"

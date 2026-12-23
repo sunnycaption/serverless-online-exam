@@ -687,11 +687,11 @@ Resources:
           title: !Sub "${ProjectName}-${Stage}"
           version: "1.0.0"
         # When a function has no free instance, Lambda refuses the call with its own
-        # 429, but API Gateway reports that as a 500 configuration error. Hand the
-        # 429 back to the client. A misconfigured integration now shows as 429 too:
-        # validator rule 12 and verify.sh, which expects exact codes, catch that.
+        # 429, but API Gateway reports that as a 500 of type INTEGRATION_FAILURE.
+        # Hand the 429 back to the client. A crashed function has the same type, so
+        # it shows as 429 too; LambdaErrorsAlarm is what tells the two apart.
         x-amazon-apigateway-gateway-responses:
-          API_CONFIGURATION_ERROR:
+          INTEGRATION_FAILURE:
             statusCode: "429"
             responseParameters:
               gatewayresponse.header.Retry-After: "'2'"
@@ -1000,20 +1000,20 @@ Resources:
       AlarmActions: [!Ref AlertsTopic]
       OKActions: [!Ref AlertsTopic]
 
-  SubmissionsErrorAlarm:
+  LambdaErrorsAlarm:
     Type: AWS::CloudWatch::Alarm
     Properties:
-      AlarmName: !Sub "${ProjectName}-${Stage}-submissions-errors"
-      AlarmDescription: Unhandled errors in the exam submission function.
+      AlarmName: !Sub "${ProjectName}-${Stage}-lambda-errors"
+      # No Dimensions: the metric then covers every function of the region.
+      AlarmDescription: >-
+        A function crashed or timed out. Its callers get 429 SERVER_BUSY, as if it
+        were only full, so look for the function whose Errors metric is not zero.
       Namespace: AWS/Lambda
       MetricName: Errors
-      Dimensions:
-        - Name: FunctionName
-          Value: !Ref SubmissionsFunction
       Statistic: Sum
       Period: 60
       EvaluationPeriods: 1
-      Threshold: 3
+      Threshold: 1
       ComparisonOperator: GreaterThanOrEqualToThreshold
       TreatMissingData: notBreaching
       AlarmActions: [!Ref AlertsTopic]
