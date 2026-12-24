@@ -11,7 +11,7 @@ Project:    Serverless Online Multiple-Choice Exam Platform
 The assignment requires a weekly worklog recording each student's role and hours.
 
 Hours are copied from the weekly reports. The work is AI-assisted;
-`docs/ai-assistance.md` says which parts, and who did what on AWS.
+the reports say which parts.
 
 ---
 
