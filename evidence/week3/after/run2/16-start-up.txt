@@ -1,0 +1,37 @@
+========================================================================
+ 16-start-up
+ Account ID : 471211072836
+ Region     : us-east-1
+ Stack      : serverless-online-exam-dev
+ UTC time   : 2026-12-23 17:25:00Z
+ Commit     : afba5e6
+========================================================================
+First request of every new submissions instance, from the REPORT lines
+--- 2026-12-23, 200 users, 256 MB
+Duration: 3562.11 ms Memory Size: 256 MB Init Duration: 113.66 ms 
+Duration: 3583.10 ms Memory Size: 256 MB Init Duration: 95.24 ms 
+Duration: 3732.94 ms Memory Size: 256 MB Init Duration: 92.20 ms 
+Duration: 3762.63 ms Memory Size: 256 MB Init Duration: 116.10 ms 
+Duration: 3754.54 ms Memory Size: 256 MB Init Duration: 122.23 ms 
+Duration: 3809.17 ms Memory Size: 256 MB Init Duration: 128.13 ms 
+--- this run
+Duration: 2.38 ms Memory Size: 1024 MB Init Duration: 606.99 ms 
+Duration: 2.50 ms Memory Size: 1024 MB Init Duration: 624.15 ms 
+Duration: 2.19 ms Memory Size: 1024 MB Init Duration: 647.58 ms 
+Duration: 2.32 ms Memory Size: 1024 MB Init Duration: 676.71 ms 
+Duration: 2.31 ms Memory Size: 1024 MB Init Duration: 692.04 ms 
+Duration: 2.27 ms Memory Size: 1024 MB Init Duration: 519.86 ms 
+Duration: 2.19 ms Memory Size: 1024 MB Init Duration: 520.49 ms 
+Duration: 2.21 ms Memory Size: 1024 MB Init Duration: 605.10 ms 
+Duration: 2.40 ms Memory Size: 1024 MB Init Duration: 623.61 ms 
+Duration: 2.48 ms Memory Size: 1024 MB Init Duration: 647.57 ms 
+Duration: 133.81 ms Memory Size: 1024 MB Init Duration: 535.74 ms 
+Duration: 120.62 ms Memory Size: 1024 MB Init Duration: 600.67 ms 
+Duration: 132.70 ms Memory Size: 1024 MB Init Duration: 660.61 ms 
+Duration: 142.26 ms Memory Size: 1024 MB Init Duration: 654.87 ms 
+Duration: 127.23 ms Memory Size: 1024 MB Init Duration: 689.51 ms 
+--- auth function, per hour: requests, mean ms (512 MB on 2026-12-23, 1769 MB now)
+2026-12-23T12:00:00+00:00	2138.0	391.6973573414406
+2026-12-23T16:00:00+00:00	2120.0	126.61148113113205
+2026-12-23T17:00:00+00:00	6.0	215.53
+exit status: 0

@@ -1,0 +1,60 @@
+========================================================================
+ 07-seed-users
+ Account ID : 471211072836
+ Region     : us-east-1
+ Stack      : serverless-online-exam-dev
+ UTC time   : 2026-12-23 17:40:29Z
+ Commit     : 363e852
+========================================================================
+Seeding against https://x7wzhpgslf.execute-api.us-east-1.amazonaws.com/dev
+Created and published exam ex_d275410d7be2461d984772ead2df2e5d with 20 questions
+Creating 1050 students at concurrency 4 ...
+  25/1050  ok=25 failed=0  12s
+  50/1050  ok=50 failed=0  23s
+  75/1050  ok=75 failed=0  33s
+  100/1050  ok=100 failed=0  44s
+  125/1050  ok=125 failed=0  55s
+  150/1050  ok=150 failed=0  66s
+  175/1050  ok=175 failed=0  78s
+  200/1050  ok=200 failed=0  89s
+  225/1050  ok=225 failed=0  100s
+  250/1050  ok=250 failed=0  111s
+  275/1050  ok=275 failed=0  123s
+  300/1050  ok=300 failed=0  134s
+  325/1050  ok=325 failed=0  145s
+  350/1050  ok=350 failed=0  156s
+  375/1050  ok=375 failed=0  167s
+  400/1050  ok=400 failed=0  179s
+  425/1050  ok=425 failed=0  189s
+  450/1050  ok=450 failed=0  200s
+  475/1050  ok=475 failed=0  210s
+  500/1050  ok=500 failed=0  221s
+  525/1050  ok=525 failed=0  232s
+  550/1050  ok=550 failed=0  242s
+  575/1050  ok=575 failed=0  254s
+  600/1050  ok=600 failed=0  266s
+  625/1050  ok=625 failed=0  276s
+  650/1050  ok=650 failed=0  287s
+  675/1050  ok=675 failed=0  298s
+  700/1050  ok=700 failed=0  309s
+  725/1050  ok=725 failed=0  321s
+  750/1050  ok=750 failed=0  332s
+  775/1050  ok=775 failed=0  344s
+  800/1050  ok=800 failed=0  355s
+  825/1050  ok=825 failed=0  365s
+  850/1050  ok=850 failed=0  377s
+  875/1050  ok=875 failed=0  388s
+  900/1050  ok=900 failed=0  400s
+  925/1050  ok=925 failed=0  412s
+  950/1050  ok=950 failed=0  422s
+  975/1050  ok=975 failed=0  432s
+  1000/1050  ok=1000 failed=0  444s
+  1025/1050  ok=1025 failed=0  455s
+  1050/1050  ok=1050 failed=0  465s
+
+Wrote 1050 tokens to /mnt/vocwork2/work/eee_W_7438899/asn6036345_1/asn6036346_1/work/serverless-online-exam/load-tests/tokens.json
+
+Now run:
+  export EXAM_ID=ex_d275410d7be2461d984772ead2df2e5d
+  bash load-tests/run-load-test.sh
+exit status: 0

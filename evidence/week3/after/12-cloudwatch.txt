@@ -1,0 +1,161 @@
+========================================================================
+ 12-cloudwatch
+ Account ID : 471211072836
+ Region     : us-east-1
+ Stack      : serverless-online-exam-dev
+ UTC time   : 2026-12-23 18:20:06Z
+ Commit     : 363e852
+========================================================================
+
+##### u1000-warm-20261223T181300Z-cloudwatch.json
+/usr/lib/python3.7/site-packages/boto3/compat.py:82: PythonDeprecationWarning: Boto3 will no longer support Python 3.7 starting December 13, 2023. To continue receiving service updates, bug fixes, and security updates please upgrade to Python 3.8 or later. More information can be found here: https://aws.amazon.com/blogs/developer/python-support-policy-updates-for-aws-sdks-and-tools/
+  warnings.warn(warning, PythonDeprecationWarning)
+==============================================================================
+ CloudWatch, 7 minutes, region us-east-1
+ Window: 18:13:00 to 18:20:00 UTC
+==============================================================================
+
+ All Lambda functions together (the lab allows 10)
+  peak concurrent executions               7.0
+
+ Submissions function
+  invocations                              15517.0
+  THROTTLES                                534.0
+  errors                                   0.0
+  peak concurrent executions               5.0
+  mean duration                            22.31 ms
+  p95 duration                             31.69 ms
+
+ API Gateway
+  requests                                 17107.0
+  4XX (includes 429 from the stage throttle) 1254.0
+  5XX (includes a full Lambda)             534.0
+  p95 latency                              54.58 ms
+
+ Grading
+  worker invocations                       490.0
+  worker errors                            0.0
+  worker throttles                         0.0
+  messages queued                          4918.0
+  worst queue backlog                      1.0 s
+  DEAD LETTERS                             0.0
+
+ Server-side throttle rate for the submissions function:
+   534 throttled of 16051 offered = 3.33%
+
+ Wrote /mnt/vocwork2/work/eee_W_7438899/asn6036345_1/asn6036346_1/work/serverless-online-exam/evidence/week3/after/u1000-warm-20261223T181300Z-cloudwatch.json
+
+##### u200-cold-20261223T174900Z-cloudwatch.json
+/usr/lib/python3.7/site-packages/boto3/compat.py:82: PythonDeprecationWarning: Boto3 will no longer support Python 3.7 starting December 13, 2023. To continue receiving service updates, bug fixes, and security updates please upgrade to Python 3.8 or later. More information can be found here: https://aws.amazon.com/blogs/developer/python-support-policy-updates-for-aws-sdks-and-tools/
+  warnings.warn(warning, PythonDeprecationWarning)
+==============================================================================
+ CloudWatch, 7 minutes, region us-east-1
+ Window: 17:49:00 to 17:56:00 UTC
+==============================================================================
+
+ All Lambda functions together (the lab allows 10)
+  peak concurrent executions               5.0
+
+ Submissions function
+  invocations                              3180.0
+  THROTTLES                                142.0
+  errors                                   0.0
+  peak concurrent executions               5.0
+  mean duration                            23.31 ms
+  p95 duration                             39.35 ms
+
+ API Gateway
+  requests                                 3322.0
+  4XX (includes 429 from the stage throttle) 0.0
+  5XX (includes a full Lambda)             142.0
+  p95 latency                              58.71 ms
+
+ Grading
+  worker invocations                       326.0
+  worker errors                            0.0
+  worker throttles                         0.0
+  messages queued                          1024.0
+  worst queue backlog                      1.0 s
+  DEAD LETTERS                             0.0
+
+ Server-side throttle rate for the submissions function:
+   142 throttled of 3322 offered = 4.27%
+
+ Wrote /mnt/vocwork2/work/eee_W_7438899/asn6036345_1/asn6036346_1/work/serverless-online-exam/evidence/week3/after/u200-cold-20261223T174900Z-cloudwatch.json
+
+##### u200-warm-20261223T175700Z-cloudwatch.json
+/usr/lib/python3.7/site-packages/boto3/compat.py:82: PythonDeprecationWarning: Boto3 will no longer support Python 3.7 starting December 13, 2023. To continue receiving service updates, bug fixes, and security updates please upgrade to Python 3.8 or later. More information can be found here: https://aws.amazon.com/blogs/developer/python-support-policy-updates-for-aws-sdks-and-tools/
+  warnings.warn(warning, PythonDeprecationWarning)
+==============================================================================
+ CloudWatch, 7 minutes, region us-east-1
+ Window: 17:57:00 to 18:04:00 UTC
+==============================================================================
+
+ All Lambda functions together (the lab allows 10)
+  peak concurrent executions               5.0
+
+ Submissions function
+  invocations                              3154.0
+  THROTTLES                                135.0
+  errors                                   0.0
+  peak concurrent executions               5.0
+  mean duration                            22.81 ms
+  p95 duration                             35.13 ms
+
+ API Gateway
+  requests                                 3289.0
+  4XX (includes 429 from the stage throttle) 0.0
+  5XX (includes a full Lambda)             135.0
+  p95 latency                              57.05 ms
+
+ Grading
+  worker invocations                       318.0
+  worker errors                            0.0
+  worker throttles                         0.0
+  messages queued                          1024.0
+  worst queue backlog                      1.0 s
+  DEAD LETTERS                             0.0
+
+ Server-side throttle rate for the submissions function:
+   135 throttled of 3289 offered = 4.10%
+
+ Wrote /mnt/vocwork2/work/eee_W_7438899/asn6036345_1/asn6036346_1/work/serverless-online-exam/evidence/week3/after/u200-warm-20261223T175700Z-cloudwatch.json
+
+##### u500-warm-20261223T180500Z-cloudwatch.json
+/usr/lib/python3.7/site-packages/boto3/compat.py:82: PythonDeprecationWarning: Boto3 will no longer support Python 3.7 starting December 13, 2023. To continue receiving service updates, bug fixes, and security updates please upgrade to Python 3.8 or later. More information can be found here: https://aws.amazon.com/blogs/developer/python-support-policy-updates-for-aws-sdks-and-tools/
+  warnings.warn(warning, PythonDeprecationWarning)
+==============================================================================
+ CloudWatch, 7 minutes, region us-east-1
+ Window: 18:05:00 to 18:12:00 UTC
+==============================================================================
+
+ All Lambda functions together (the lab allows 10)
+  peak concurrent executions               6.0
+
+ Submissions function
+  invocations                              7877.0
+  THROTTLES                                347.0
+  errors                                   0.0
+  peak concurrent executions               5.0
+  mean duration                            25.09 ms
+  p95 duration                             40.18 ms
+
+ API Gateway
+  requests                                 8351.0
+  4XX (includes 429 from the stage throttle) 127.0
+  5XX (includes a full Lambda)             347.0
+  p95 latency                              59.19 ms
+
+ Grading
+  worker invocations                       410.0
+  worker errors                            0.0
+  worker throttles                         0.0
+  messages queued                          2559.0
+  worst queue backlog                      1.0 s
+  DEAD LETTERS                             0.0
+
+ Server-side throttle rate for the submissions function:
+   347 throttled of 8224 offered = 4.22%
+
+ Wrote /mnt/vocwork2/work/eee_W_7438899/asn6036345_1/asn6036346_1/work/serverless-online-exam/evidence/week3/after/u500-warm-20261223T180500Z-cloudwatch.json
+exit status: 0

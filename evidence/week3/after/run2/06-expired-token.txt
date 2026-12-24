@@ -1,0 +1,12 @@
+========================================================================
+ 06-expired-token
+ Account ID : 471211072836
+ Region     : us-east-1
+ Stack      : serverless-online-exam-dev
+ UTC time   : 2026-12-23 16:45:04Z
+ Commit     : afba5e6
+========================================================================
+GET /exams with a token issued at 2026-12-23T12:36:12Z; tokens live for one hour
+{"error": {"code": "TOKEN_EXPIRED", "message": "Authentication failed"}, "requestId": "37f850c5-e2bd-40a1-b5cf-cac90423ca80"}
+HTTP 401
+exit status: 0

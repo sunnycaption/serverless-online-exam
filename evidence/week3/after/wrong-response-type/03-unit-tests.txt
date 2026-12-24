@@ -1,0 +1,33 @@
+========================================================================
+ 03-unit-tests
+ Account ID : 471211072836
+ Region     : us-east-1
+ Stack      : serverless-online-exam-dev
+ UTC time   : 2026-12-23 16:21:17Z
+ Commit     : d803e5a
+========================================================================
+........................................................................ [ 22%]
+.........................................FF............................. [ 44%]
+........................................................................ [ 66%]
+........................................................................ [ 88%]
+....................................                                     [100%]
+=================================== FAILURES ===================================
+_________________________ test_pyjwt_accepts_our_token _________________________
+
+    def test_pyjwt_accepts_our_token():
+>       import jwt as pyjwt
+E       ModuleNotFoundError: No module named 'jwt'
+
+tests/unit/test_jwt_auth.py:53: ModuleNotFoundError
+__________________________ test_we_accept_pyjwt_token __________________________
+
+    def test_we_accept_pyjwt_token():
+>       import jwt as pyjwt
+E       ModuleNotFoundError: No module named 'jwt'
+
+tests/unit/test_jwt_auth.py:61: ModuleNotFoundError
+=========================== short test summary info ============================
+FAILED tests/unit/test_jwt_auth.py::test_pyjwt_accepts_our_token - ModuleNotF...
+FAILED tests/unit/test_jwt_auth.py::test_we_accept_pyjwt_token - ModuleNotFou...
+2 failed, 322 passed in 29.06s
+exit status: 1

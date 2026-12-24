@@ -1,0 +1,12 @@
+========================================================================
+ 04-burst
+ Account ID : 471211072836
+ Region     : us-east-1
+ Stack      : serverless-online-exam-dev
+ UTC time   : 2026-12-23 16:21:47Z
+ Commit     : d803e5a
+========================================================================
+120 POST /exams/x/start without a token, 40 at a time. HTTP 401 means Lambda answered.
+burst 1 (new instances): {'429 route limit': 77, 'HTTP 401': 5, 'HTTP 500': 38}, Retry-After of SERVER_BUSY: -
+HTTP 500 must not happen. Its body: {"error":{"code":"INTEGRATION_FAILURE","message": "Internal server error"}}
+exit status: 1

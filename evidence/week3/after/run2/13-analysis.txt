@@ -1,0 +1,59 @@
+========================================================================
+ 13-analysis
+ Account ID : 471211072836
+ Region     : us-east-1
+ Stack      : serverless-online-exam-dev
+ UTC time   : 2026-12-23 17:24:22Z
+ Commit     : afba5e6
+========================================================================
+====================================================================================================
+ Load test results from /mnt/vocwork2/work/eee_W_7438899/asn6036345_1/asn6036346_1/work/serverless-online-exam/evidence/week3/after
+====================================================================================================
+  users      requests   req/s      peak r/s   429s       throttle%  p50ms      p95ms      p99ms      fail%      
+  ------------------------------------------------------------------------------------------------
+  200 cold   3338       11.14      21.5       141        4.22       110        210        230        0.0        
+  200 warm   3332       11.11      21.7       140        4.2        110        210        230        0.0        
+  500 warm   8564       28.57      54.9       640        7.47       100        200        240        0.0        
+  1000 warm  26027      86.84      111.8      13438      51.63      86         160        270        0.0        
+
+Client against AWS. Every request Lambda refused must show up at the client,
+as a 500 or as a 429 SERVER_BUSY:
+  users           HTTP 500        429, full       429, route      Lambda refused  API 5XX         agree           
+  200 cold        0               137             4               137             137             yes             
+  200 warm        0               131             9               131             131             yes             
+  500 warm        0               134             506             141             141             NO              
+  1000 warm       0               259             13179           268             268             NO              
+
+Per-endpoint detail:
+
+  200 users (u200-cold-20261223T165300Z)
+    GET /results/{id}               1024 req    3.42 r/s  p50    93 ms  p95   110 ms
+    POST /exams/{id}/start          1281 req    4.27 r/s  p50   110 ms  p95   220 ms
+    POST /exams/{id}/submit         1033 req    3.45 r/s  p50   110 ms  p95   130 ms
+
+  200 users (u200-warm-20261223T170100Z)
+    GET /results/{id}               1017 req    3.39 r/s  p50    93 ms  p95   110 ms
+    POST /exams/{id}/start          1281 req    4.27 r/s  p50   110 ms  p95   220 ms
+    POST /exams/{id}/submit         1034 req    3.45 r/s  p50   110 ms  p95   140 ms
+
+  500 users (u500-warm-20261223T170900Z)
+    GET /results/{id}               2625 req    8.76 r/s  p50    92 ms  p95   110 ms
+    POST /exams/{id}/start          3393 req   11.32 r/s  p50   110 ms  p95   220 ms
+    POST /exams/{id}/submit         2546 req    8.49 r/s  p50   110 ms  p95   130 ms
+
+  1000 users (u1000-warm-20261223T171700Z)
+    GET /results/{id}              15948 req   53.21 r/s  p50    69 ms  p95   100 ms
+    POST /exams/{id}/start          6338 req   21.15 r/s  p50   110 ms  p95   260 ms
+    POST /exams/{id}/submit         3741 req   12.48 r/s  p50   110 ms  p95   140 ms
+
+Against the prediction written before the run (predicted / measured):
+  users          requests             429, route limit     429, Lambda full
+  200 cold         3326 / 3338           150 / 4                5 / 137
+  200 warm         3354 / 3332           155 / 9                2 / 131
+  500 warm         8589 / 8564           775 / 506              3 / 134
+  1000 warm       18977 / 26027         4148 / 13179          281 / 259
+
+Remember to attach, for each run: the Locust HTML report, the CloudWatch
+dashboard screenshot showing Throttles and ConcurrentExecutions, and the
+queue's ApproximateAgeOfOldestMessage chart.
+exit status: 0

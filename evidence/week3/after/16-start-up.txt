@@ -1,0 +1,44 @@
+========================================================================
+ 16-start-up
+ Account ID : 471211072836
+ Region     : us-east-1
+ Stack      : serverless-online-exam-dev
+ UTC time   : 2026-12-23 18:20:54Z
+ Commit     : 363e852
+========================================================================
+First request of every new submissions instance, from the REPORT lines
+--- 2026-12-23, 200 users, 256 MB
+Duration: 3562.11 ms Memory Size: 256 MB Init Duration: 113.66 ms 
+Duration: 3583.10 ms Memory Size: 256 MB Init Duration: 95.24 ms 
+Duration: 3732.94 ms Memory Size: 256 MB Init Duration: 92.20 ms 
+Duration: 3762.63 ms Memory Size: 256 MB Init Duration: 116.10 ms 
+Duration: 3754.54 ms Memory Size: 256 MB Init Duration: 122.23 ms 
+Duration: 3809.17 ms Memory Size: 256 MB Init Duration: 128.13 ms 
+--- this run
+Duration: 2.03 ms Memory Size: 1024 MB Init Duration: 513.19 ms 
+Duration: 2.51 ms Memory Size: 1024 MB Init Duration: 605.39 ms 
+Duration: 2.35 ms Memory Size: 1024 MB Init Duration: 619.42 ms 
+Duration: 2.28 ms Memory Size: 1024 MB Init Duration: 616.93 ms 
+Duration: 2.27 ms Memory Size: 1024 MB Init Duration: 631.71 ms 
+Duration: 126.69 ms Memory Size: 1024 MB Init Duration: 515.13 ms 
+Duration: 114.81 ms Memory Size: 1024 MB Init Duration: 527.74 ms 
+Duration: 110.37 ms Memory Size: 1024 MB Init Duration: 610.55 ms 
+Duration: 124.59 ms Memory Size: 1024 MB Init Duration: 712.48 ms 
+Duration: 149.81 ms Memory Size: 1024 MB Init Duration: 646.40 ms 
+Duration: 121.16 ms Memory Size: 1024 MB Init Duration: 647.44 ms 
+--- auth function, mean ms per hour (512 MB in the first run, 1,769 MB from 16:00 UTC on)
+2026-12-23T12:00:00+00:00	391.6973573414406
+2026-12-23T16:00:00+00:00	126.61148113113205
+2026-12-23T17:00:00+00:00	143.62949694076164
+2026-12-23T18:00:00+00:00	215.715
+--- auth function, requests served per hour
+2026-12-23T12:00:00+00:00	2138.0
+2026-12-23T16:00:00+00:00	2120.0
+2026-12-23T17:00:00+00:00	2127.0
+2026-12-23T18:00:00+00:00	4.0
+--- auth function, requests refused per hour because its instances were busy
+2026-12-23T12:00:00+00:00	0.0
+2026-12-23T16:00:00+00:00	3008.0
+2026-12-23T17:00:00+00:00	3274.0
+2026-12-23T18:00:00+00:00	0.0
+exit status: 0

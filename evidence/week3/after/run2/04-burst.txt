@@ -1,0 +1,13 @@
+========================================================================
+ 04-burst
+ Account ID : 471211072836
+ Region     : us-east-1
+ Stack      : serverless-online-exam-dev
+ UTC time   : 2026-12-23 16:43:57Z
+ Commit     : afba5e6
+========================================================================
+120 POST /exams/x/start without a token, 40 at a time. HTTP 401 means Lambda answered.
+burst 1 (new instances): {'429 SERVER_BUSY': 38, '429 route limit': 77, 'HTTP 401': 5}, Retry-After of SERVER_BUSY: 2
+burst 2 (warm): {'429 SERVER_BUSY': 9, '429 route limit': 76, 'HTTP 401': 35}, Retry-After of SERVER_BUSY: 2
+burst 3 (warm): {'429 SERVER_BUSY': 7, '429 route limit': 75, 'HTTP 401': 38}, Retry-After of SERVER_BUSY: 2
+exit status: 0
