@@ -1,0 +1,38 @@
+========================================================================
+ 21-time-per-route
+ Account ID : 471211072836
+ Region     : us-east-1
+ Stack      : serverless-online-exam-dev
+ UTC time   : 2026-12-24 02:26:50Z
+ Commit     : 5465937
+========================================================================
+route, requests, mean ms, p95 ms
+--- u1000-20261223T125036Z
+GET /results/{submissionId}	4560	23.463	39.0701
+POST /exams/{examId}/start	5480	91.3574	110.3104
+POST /exams/{examId}/submit	4770	79.7828	97.0694
+--- u200-20261223T123615Z
+GET /results/{submissionId}	1056	22.6133	38.3662
+POST /exams/{examId}/start	1123	122.1168	106.0243
+POST /exams/{examId}/submit	1013	77.7641	96.5166
+--- u500-20261223T124325Z
+GET /results/{submissionId}	2515	22.6099	38.4046
+POST /exams/{examId}/start	2799	98.9201	107.4109
+POST /exams/{examId}/submit	2560	77.9207	93.572
+--- u1000-warm-20261223T181300Z
+GET /results/{submissionId}	4774	9.7756	10.988
+POST /exams/{examId}/start	5627	23.902	27.79
+POST /exams/{examId}/submit	4918	26.8612	37.5763
+--- u200-cold-20261223T174900Z
+GET /results/{submissionId}	1007	10.2316	12.6383
+POST /exams/{examId}/start	1149	25.9874	33.3897
+POST /exams/{examId}/submit	1024	27.4914	39.4157
+--- u200-warm-20261223T175700Z
+GET /results/{submissionId}	1000	9.9673	11.5395
+POST /exams/{examId}/start	1130	25.2035	30.6701
+POST /exams/{examId}/submit	1024	27.4831	36.0969
+--- u500-warm-20261223T180500Z
+GET /results/{submissionId}	2495	10.5771	13.5813
+POST /exams/{examId}/start	2823	26.8426	34.2767
+POST /exams/{examId}/submit	2559	29.1215	40.4534
+exit status: 0

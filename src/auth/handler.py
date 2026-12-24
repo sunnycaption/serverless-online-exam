@@ -18,6 +18,7 @@ from common.responses import created, ok
 from common.router import Router
 
 logger = get_logger("auth")
+aws.preload(config.get_jwt_secret, aws.ddb_client)
 
 MAX_FAILED_ATTEMPTS = 5
 LOCKOUT_SECONDS = 900

@@ -1,0 +1,20 @@
+========================================================================
+ 20-new-connection
+ Account ID : 471211072836
+ Region     : us-east-1
+ Stack      : serverless-online-exam-dev
+ UTC time   : 2026-12-23 17:15:10Z
+ Commit     : afba5e6
+========================================================================
+GET /exams without a token (HTTP 401), sent twice in each session of the requests library, which locust uses.
+new connection 221 ms, same connection again 86 ms
+new connection 215 ms, same connection again 84 ms
+new connection 198 ms, same connection again 77 ms
+new connection 217 ms, same connection again 81 ms
+new connection 205 ms, same connection again 81 ms
+new connection 194 ms, same connection again 76 ms
+new connection 217 ms, same connection again 86 ms
+new connection 196 ms, same connection again 77 ms
+new connection 223 ms, same connection again 96 ms
+new connection 214 ms, same connection again 85 ms
+exit status: 0

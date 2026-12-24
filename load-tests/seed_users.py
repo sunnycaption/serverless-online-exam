@@ -4,7 +4,7 @@
 Why this exists, and why the load test does not just log in:
 
 Login runs PBKDF2 at 210,000 iterations, which is CPU bound and deliberately
-slow. If the load test logged in, the auth function (reserved concurrency 5)
+slow. If the load test logged in, the auth function (one instance)
 would saturate first and every measurement would describe password hashing
 rather than the exam submission path we are trying to measure. Real students
 also log in once and then sit the exam, so logging in inside the load loop
@@ -18,6 +18,7 @@ Usage:
   python3 load-tests/seed_users.py --users 250 --exam-admin-email admin@example.com
 """
 import argparse
+import base64
 import json
 import os
 import random
@@ -33,6 +34,7 @@ except ImportError:
 
 DEFAULT_PASSWORD = os.environ.get("LOCUST_PASSWORD", "LoadTest!2026")
 TOKENS_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "tokens.json")
+RUN_SECONDS = 600  # wait for the next full minute, five minutes of load, the last polls
 
 QUESTION_BANK = [
     ("Which AWS service runs code without managing servers?",
@@ -67,21 +69,36 @@ def random_suffix(length=8):
     return "".join(random.choices(string.ascii_lowercase + string.digits, k=length))
 
 
+def seconds_left(token):
+    """How long a token is still valid, from its own exp claim."""
+    claims = token.split(".")[1]
+    claims = json.loads(base64.urlsafe_b64decode(claims + "=" * (-len(claims) % 4)))
+    return claims["exp"] - time.time()
+
+
+def post_when_free(session, url, payload):
+    """Auth has one Lambda instance, so parallel seeding is refused now and then."""
+    for _ in range(30):
+        response = session.post(url, json=payload, timeout=30)
+        if response.status_code != 429:
+            break
+        time.sleep(random.uniform(0.1, 0.5))
+    return response
+
+
 def create_one(base, index, password, run_tag):
     email = "load-%s-%04d@example.com" % (run_tag, index)
     session = requests.Session()
     try:
-        created = session.post(
-            api(base, "/auth/register"),
-            json={"email": email, "password": password,
-                  "fullName": "Load Test Student %04d" % index, "role": "student"},
-            timeout=30,
+        created = post_when_free(
+            session, api(base, "/auth/register"),
+            {"email": email, "password": password,
+             "fullName": "Load Test Student %04d" % index, "role": "student"},
         )
         if created.status_code not in (201, 409):
             return None, "register %s: %s" % (created.status_code, created.text[:120])
-        logged_in = session.post(
-            api(base, "/auth/login"), json={"email": email, "password": password}, timeout=30
-        )
+        logged_in = post_when_free(
+            session, api(base, "/auth/login"), {"email": email, "password": password})
         if logged_in.status_code != 200:
             return None, "login %s: %s" % (logged_in.status_code, logged_in.text[:120])
         return {"email": email, "token": logged_in.json()["accessToken"]}, None
@@ -160,9 +177,8 @@ def main():
     parser.add_argument("--users", type=int, default=250)
     parser.add_argument("--questions", type=int, default=20)
     parser.add_argument("--concurrency", type=int, default=4,
-                        help="Parallel seeding requests. Keep this low: the auth function "
-                             "has reserved concurrency 5 and seeding is not the thing "
-                             "being measured.")
+                        help="Parallel seeding requests. Auth has a single Lambda instance; "
+                             "refused requests are sent again.")
     parser.add_argument("--password", default=DEFAULT_PASSWORD)
     parser.add_argument("--exam-admin-email", default="loadtest-admin@example.com")
     parser.add_argument("--admin-code", default=os.environ.get("ADMIN_REGISTRATION_CODE", ""),
@@ -177,6 +193,14 @@ def main():
 
     if not args.base_url:
         sys.exit("set API_BASE_URL or pass --base-url")
+
+    if args.reuse_tokens:
+        with open(TOKENS_PATH, encoding="utf-8") as handle:
+            seed = json.load(handle)
+        left = min(seconds_left(student["token"]) for student in seed["tokens"])
+        if left < RUN_SECONDS:
+            sys.exit("The students' tokens expire before a run would end (%d s left). "
+                     "Run this script again without --reuse-tokens." % max(0, left))
 
     run_tag = random_suffix(6)
     print("Seeding against %s" % args.base_url)
@@ -199,8 +223,6 @@ def main():
         print("Created and published exam %s with %d questions" % (exam_id, args.questions))
 
     if args.reuse_tokens:
-        with open(TOKENS_PATH, encoding="utf-8") as handle:
-            seed = json.load(handle)
         seed["examId"] = exam_id
         with open(TOKENS_PATH, "w", encoding="utf-8") as handle:
             json.dump(seed, handle, indent=2)

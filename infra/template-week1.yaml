@@ -75,36 +75,38 @@ Parameters:
       an account with the admin role requires this code. If it is left empty,
       administrator registration is refused outright, which is the safe default.
 
+  # The Learner Lab allows 10 running Lambda instances for the whole account, so
+  # the five defaults below add up to exactly 10. The validator enforces the sum.
   SubmissionsReservedConcurrency:
     Type: Number
-    Default: 10
+    Default: 5
     MinValue: 1
     MaxValue: 10
     Description: >-
-      The assignment caps this at 10. This is the function the load test drives,
-      so this number is what produces the measured Throttles metric.
+      Half of the account's 10 instances. This is the function the load test
+      drives, so this number is what produces the measured Throttles metric.
 
   AuthReservedConcurrency:
     Type: Number
-    Default: 5
+    Default: 1
     MinValue: 1
     MaxValue: 10
 
   ExamsReservedConcurrency:
     Type: Number
-    Default: 5
+    Default: 1
     MinValue: 1
     MaxValue: 10
 
   GradingReservedConcurrency:
     Type: Number
-    Default: 5
+    Default: 2
     MinValue: 1
     MaxValue: 10
 
   ReportsReservedConcurrency:
     Type: Number
-    Default: 2
+    Default: 1
     MinValue: 1
     MaxValue: 10
 
@@ -491,18 +493,15 @@ Resources:
       Code:
         S3Bucket: !Ref CodeBucket
         S3Key: !Ref CodeKeyAuth
-      # 512 MB, not the 128 MB default. Lambda allocates CPU in proportion to
-      # memory (1,769 MB is one full vCPU), and PBKDF2 at 210,000 iterations is
-      # CPU bound, so doubling memory roughly halves the duration.
+      # 1,769 MB is one full vCPU: Lambda allocates CPU in proportion to memory.
+      # One instance serves every login, and PBKDF2 at 210,000 iterations is CPU
+      # bound, so the instance has to be fast.
       #
       # The precise consequence, which is easy to state wrongly: for the
-      # CPU-bound part the GB-second total is unchanged, because memory doubles
-      # while time halves. So 512 MB buys about 4x lower login latency at
-      # essentially the same compute cost as 128 MB. It is not free, however:
-      # the portion of the request spent waiting on DynamoDB does not shrink
-      # with more CPU, so that waiting time is billed at the higher memory
-      # rate. Measured figures are in docs/cost-estimation.md.
-      MemorySize: 512
+      # CPU-bound part the GB-second total is unchanged, because memory grows
+      # while time shrinks. It is not free, however: the time spent waiting on
+      # DynamoDB does not shrink, and it is billed at the higher memory rate.
+      MemorySize: 1769
       Timeout: 15
       ReservedConcurrentExecutions: !Ref AuthReservedConcurrency
       Environment:
@@ -563,9 +562,11 @@ Resources:
       Code:
         S3Bucket: !Ref CodeBucket
         S3Key: !Ref CodeKeySubmissions
-      MemorySize: 256
+      # The number of instances is capped, so the way to serve more students is to
+      # free each instance sooner. 256 MB is 1/7 vCPU: requests took 77 ms and the
+      # first one in a new instance about 4 s (measured 2026-12-23).
+      MemorySize: 1024
       Timeout: 15
-      # The load-tested path. Capped at 10 by the assignment.
       ReservedConcurrentExecutions: !Ref SubmissionsReservedConcurrency
       Environment:
         Variables:
@@ -596,7 +597,8 @@ Resources:
       Code:
         S3Bucket: !Ref CodeBucket
         S3Key: !Ref CodeKeyGrading
-      MemorySize: 256
+      # At 256 MB a paper took 93 ms, more than 2 instances can afford at 1,000 users.
+      MemorySize: 1024
       # Must stay well under the queue's 180 s visibility timeout.
       Timeout: 30
       ReservedConcurrentExecutions: !Ref GradingReservedConcurrency
@@ -653,18 +655,25 @@ Resources:
     Properties:
       EventSourceArn: !GetAtt GradingQueue.Arn
       FunctionName: !GetAtt GradingFunction.Arn
-      BatchSize: 10
-      MaximumBatchingWindowInSeconds: 5
+      # An instance waits about 0.9 s for its next batch, however full the queue is.
+      # With 10 papers a batch the queue grew at 1,000 users (measured 2026-12-23).
+      BatchSize: 100
+      MaximumBatchingWindowInSeconds: 1
       FunctionResponseTypes:
         - ReportBatchItemFailures
+      # Same as the grading function's instances. Without it SQS starts with more
+      # batches than can run; the refused ones count as failed receives and land
+      # in the DLQ after three.
+      ScalingConfig:
+        MaximumConcurrency: !Ref GradingReservedConcurrency
       Enabled: true
 
   # -------------------------------------------------------------------------
   # REST API. Defined with an inline OpenAPI document rather than ~90 separate
   # Resource/Method pairs: it is far shorter, and every route and its
   # integration sit side by side where they can be reviewed together.
-  # REST (not HTTP API) is chosen because the assignment requires request
-  # throttling, which REST stages provide natively.
+  # REST (not HTTP API) is chosen because an HTTP API cannot replace its own error
+  # responses, and a full Lambda has to reach the client as a 429.
   # -------------------------------------------------------------------------
   RestApi:
     Type: AWS::ApiGateway::RestApi
@@ -680,6 +689,23 @@ Resources:
         info:
           title: !Sub "${ProjectName}-${Stage}"
           version: "1.0.0"
+        # When a function has no free instance, Lambda refuses the call with its own
+        # 429, but API Gateway reports that as a 500 of type INTEGRATION_FAILURE.
+        # Hand the 429 back to the client. A crashed function has the same type, so
+        # it shows as 429 too; LambdaErrorsAlarm is what tells the two apart.
+        x-amazon-apigateway-gateway-responses:
+          INTEGRATION_FAILURE:
+            statusCode: "429"
+            responseParameters:
+              gatewayresponse.header.Retry-After: "'2'"
+            responseTemplates:
+              application/json: >-
+                {"error":{"code":"SERVER_BUSY","message":"All exam servers are busy. Retry in a few seconds."}}
+          # Any other error of the gateway keeps its status and names its type.
+          DEFAULT_5XX:
+            responseTemplates:
+              application/json: >-
+                {"error":{"code":"$context.error.responseType","message":$context.error.messageString}}
         paths:
           /auth/register:
             post:
@@ -886,25 +912,27 @@ Resources:
           ThrottlingRateLimit: !Ref ApiThrottleRateLimit
           ThrottlingBurstLimit: !Ref ApiThrottleBurstLimit
           MetricsEnabled: true
-        # The three routes of the submissions function share its 10 slots. When
-        # they run out API Gateway answers 500, so these limits sit below that
-        # cap and the client gets a 429 instead: bursts add up to 9 (< 10) and
-        # rates to 75/s (< 10 slots / 0.12 s = 83/s).
+        # The three routes of the submissions function share its 5 instances, which
+        # serve at most 200 requests/s (24 ms each, measured 2026-12-23). The three
+        # limits add up to 120. A thousand students send 18 requests/s to each route:
+        # a limit of 20 refused one request in five in load-tests/concurrency_model.py,
+        # 40 one in ten, nearly all of them while everybody starts. A burst smaller
+        # than the number of instances would refuse students while Lambda is idle.
         # Path format: leading "/", then every slash of the path as "~1".
         - ResourcePath: "/~1exams~1{examId}~1start"
           HttpMethod: POST
-          ThrottlingRateLimit: 25
-          ThrottlingBurstLimit: 3
+          ThrottlingRateLimit: 40
+          ThrottlingBurstLimit: 5
           MetricsEnabled: true
         - ResourcePath: "/~1exams~1{examId}~1submit"
           HttpMethod: POST
-          ThrottlingRateLimit: 25
-          ThrottlingBurstLimit: 3
+          ThrottlingRateLimit: 40
+          ThrottlingBurstLimit: 5
           MetricsEnabled: true
         - ResourcePath: "/~1results~1{submissionId}"
           HttpMethod: GET
-          ThrottlingRateLimit: 25
-          ThrottlingBurstLimit: 3
+          ThrottlingRateLimit: 40
+          ThrottlingBurstLimit: 5
           MetricsEnabled: true
       Tags:
         - Key: Project
@@ -953,14 +981,18 @@ Resources:
   # TreatMissingData: notBreaching is deliberate. These metrics are only
   # published when the event happens, so "no data" means "nothing went wrong",
   # not "unknown". Without this the alarms would sit in INSUFFICIENT_DATA.
+  #
+  # Alarms that count events look at the last five minutes and need one bad minute.
+  # With a window of one minute, a count that arrived after that minute was judged
+  # raised no alarm: the crash of 2026-12-23, 17:39 UTC went unnoticed.
   # -------------------------------------------------------------------------
   SubmissionsThrottleAlarm:
     Type: AWS::CloudWatch::Alarm
     Properties:
       AlarmName: !Sub "${ProjectName}-${Stage}-submissions-throttled"
-      AlarmDescription: >-
-        The exam submission function was throttled, so a student request was
-        rejected because the reserved concurrency of 10 was already in use.
+      AlarmDescription: !Sub >-
+        The exam submission function was throttled: a student's request was
+        refused because all ${SubmissionsReservedConcurrency} of its instances were busy.
         This is the metric the load test is designed to produce.
       Namespace: AWS/Lambda
       MetricName: Throttles
@@ -969,27 +1001,29 @@ Resources:
           Value: !Ref SubmissionsFunction
       Statistic: Sum
       Period: 60
-      EvaluationPeriods: 1
+      EvaluationPeriods: 5
+      DatapointsToAlarm: 1
       Threshold: 1
       ComparisonOperator: GreaterThanOrEqualToThreshold
       TreatMissingData: notBreaching
       AlarmActions: [!Ref AlertsTopic]
       OKActions: [!Ref AlertsTopic]
 
-  SubmissionsErrorAlarm:
+  LambdaErrorsAlarm:
     Type: AWS::CloudWatch::Alarm
     Properties:
-      AlarmName: !Sub "${ProjectName}-${Stage}-submissions-errors"
-      AlarmDescription: Unhandled errors in the exam submission function.
+      AlarmName: !Sub "${ProjectName}-${Stage}-lambda-errors"
+      # No Dimensions: the metric then covers every function of the region.
+      AlarmDescription: >-
+        A function crashed or timed out. Its callers get 429 SERVER_BUSY, as if it
+        were only full, so look for the function whose Errors metric is not zero.
       Namespace: AWS/Lambda
       MetricName: Errors
-      Dimensions:
-        - Name: FunctionName
-          Value: !Ref SubmissionsFunction
       Statistic: Sum
       Period: 60
-      EvaluationPeriods: 1
-      Threshold: 3
+      EvaluationPeriods: 5
+      DatapointsToAlarm: 1
+      Threshold: 1
       ComparisonOperator: GreaterThanOrEqualToThreshold
       TreatMissingData: notBreaching
       AlarmActions: [!Ref AlertsTopic]
@@ -1027,7 +1061,8 @@ Resources:
           Value: !Ref AuthFunction
       Statistic: Sum
       Period: 60
-      EvaluationPeriods: 1
+      EvaluationPeriods: 5
+      DatapointsToAlarm: 1
       Threshold: 1
       ComparisonOperator: GreaterThanOrEqualToThreshold
       TreatMissingData: notBreaching
@@ -1045,7 +1080,8 @@ Resources:
           Value: !Ref AuthFunction
       Statistic: Sum
       Period: 60
-      EvaluationPeriods: 1
+      EvaluationPeriods: 5
+      DatapointsToAlarm: 1
       Threshold: 3
       ComparisonOperator: GreaterThanOrEqualToThreshold
       TreatMissingData: notBreaching
@@ -1065,7 +1101,8 @@ Resources:
           Value: !Ref GradingFunction
       Statistic: Sum
       Period: 60
-      EvaluationPeriods: 1
+      EvaluationPeriods: 5
+      DatapointsToAlarm: 1
       Threshold: 1
       ComparisonOperator: GreaterThanOrEqualToThreshold
       TreatMissingData: notBreaching
@@ -1083,7 +1120,8 @@ Resources:
           Value: !Ref GradingFunction
       Statistic: Sum
       Period: 60
-      EvaluationPeriods: 1
+      EvaluationPeriods: 5
+      DatapointsToAlarm: 1
       Threshold: 1
       ComparisonOperator: GreaterThanOrEqualToThreshold
       TreatMissingData: notBreaching
@@ -1134,7 +1172,10 @@ Resources:
     Type: AWS::CloudWatch::Alarm
     Properties:
       AlarmName: !Sub "${ProjectName}-${Stage}-api-5xx"
-      AlarmDescription: The API is returning server errors.
+      AlarmDescription: >-
+        API Gateway counted server errors. It counts a full Lambda as well, although
+        the caller gets a 429. If a "-throttled" alarm fired too, the system is only
+        busy; if not, look at lambda-errors.
       Namespace: AWS/ApiGateway
       MetricName: 5XXError
       Dimensions:
@@ -1144,7 +1185,8 @@ Resources:
           Value: !Ref Stage
       Statistic: Sum
       Period: 60
-      EvaluationPeriods: 1
+      EvaluationPeriods: 5
+      DatapointsToAlarm: 1
       Threshold: 5
       ComparisonOperator: GreaterThanOrEqualToThreshold
       TreatMissingData: notBreaching
@@ -1252,7 +1294,7 @@ Resources:
             {
               "type": "metric", "x": 12, "y": 6, "width": 12, "height": 6,
               "properties": {
-                "title": "API Gateway: requests, 4XX (includes 429 throttles), 5XX",
+                "title": "API Gateway: requests, 4XX (route limits too), 5XX (a full Lambda too)",
                 "region": "${AWS::Region}",
                 "stat": "Sum", "period": 60, "view": "timeSeries",
                 "metrics": [

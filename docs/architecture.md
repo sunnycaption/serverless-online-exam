@@ -16,8 +16,8 @@ graded asynchronously, and results are published back to the student. Staff can
 export the whole cohort's results as a CSV file.
 
 The design target is the one the assignment sets: survive more than 200
-concurrent simulated users while every Lambda function is capped at 10
-concurrent executions, and measure what happens when that cap binds.
+concurrent simulated users with at most 10 concurrent Lambda instances, and
+measure what happens when that cap binds.
 
 ## 2. Diagram
 
@@ -32,15 +32,15 @@ flowchart TB
     end
 
     subgraph edge["Edge"]
-        AG["API Gateway REST<br/>stage throttle 100 rps, burst 200<br/>regional endpoint"]
+        AG["API Gateway REST<br/>stage limit 100 req/s, burst 200<br/>start, submit, results: 40 req/s, burst 5 each<br/>Lambda full: 429 SERVER_BUSY"]
     end
 
     subgraph compute["Lambda (LabRole, no VPC, no layers)"]
-        FA["auth<br/>512 MB, reserved 5"]
-        FE["exams<br/>256 MB, reserved 5"]
-        FS["submissions<br/>256 MB, reserved 10"]
-        FG["grading worker<br/>256 MB, reserved 5"]
-        FR["reports<br/>512 MB, reserved 2"]
+        FA["auth<br/>1769 MB, reserved 1"]
+        FE["exams<br/>256 MB, reserved 1"]
+        FS["submissions<br/>1024 MB, reserved 5"]
+        FG["grading worker<br/>1024 MB, reserved 2"]
+        FR["reports<br/>512 MB, reserved 1"]
     end
 
     subgraph data["Data"]
@@ -70,7 +70,7 @@ flowchart TB
     FE --> TE & TQ & TU
     FS --> TE & TQ & TS & TU
     FS -->|SendMessage| Q
-    Q -->|batch 10, ReportBatchItemFailures| FG
+    Q -->|batch 100, ReportBatchItemFailures| FG
     Q -.->|after 3 failures| DLQ
     FG --> TS & TQ & TE
     FG -.->|permanent failure| SNS
@@ -101,8 +101,8 @@ flowchart TB
    `in_progress` to `submitted` with a conditional update, and enqueues one SQS
    message. It returns `202 Accepted` immediately: grading is not on the
    request path.
-5. The grading worker consumes the queue in batches of ten, scores against the
-   answer key, and writes the result under
+5. The grading worker takes up to 100 submissions at a time from the queue, scores
+   them against the answer key, and writes each result under
    `ConditionExpression: attribute_not_exists(gradedAt)`.
 6. `GET /results/{submissionId}` returns `status: submitted` until the worker
    finishes, then the score and a per-question review.
@@ -112,13 +112,12 @@ flowchart TB
 Grading is the one step whose cost grows with the size of the paper, and it is
 the step a student does not need to wait for. Putting it behind a queue means:
 
-* the submit request stays short and predictable, so the reserved concurrency
-  of 10 serves far more students per second than it would if each request also
-  graded;
+* the submit request stays short and predictable, so a few instances serve far
+  more students per second than they would if each request also graded;
 * a grading failure is retried three times and then preserved in a dead-letter
   queue, instead of being lost inside a failed HTTP request;
 * a burst of 500 simultaneous submissions becomes a queue that drains at the
-  worker's pace rather than 500 requests competing for the same ten slots.
+  worker's pace rather than 500 requests competing for the same instances.
 
 The cost is that results are eventually consistent from the student's point of
 view, which is why `/results` is a poll with an explicit `status` field rather
@@ -130,7 +129,7 @@ than something that pretends to be synchronous.
 |---|---|---|
 | Self-implemented JWT (HS256, stdlib `hmac`) | Amazon Cognito | Required by the assignment. A side benefit is that the Lambda package needs no dependency, so it deploys as a 21 KB zip with no layer. |
 | PBKDF2-HMAC-SHA256, 210,000 iterations | bcrypt | bcrypt is a C extension and would need a Lambda layer built for Amazon Linux 2023. PBKDF2 is in the standard library and meets the OWASP guidance. `src/common/passwords.py` supports both and uses bcrypt automatically if it is ever installed. |
-| REST API | HTTP API | HTTP API is cheaper ($1.00 vs $3.50 per million), but request throttling is a REST stage feature and the assignment requires throttling. Documented as a cost trade-off in `cost-estimation.md`. |
+| REST API | HTTP API | HTTP API is cheaper ($1.00 vs $3.50 per million) and can throttle single routes as well, but it cannot replace its own error responses. The REST API needs that to answer 429 when Lambda is full. The week 1 report gave throttling as the reason, which was wrong. Cost of the choice: `cost-estimation.md` section 5. |
 | Four DynamoDB tables | Single-table design | The access patterns are simple and mostly single-entity; `dynamodb-design.md` sets out the analysis. Four tables are also far easier to defend line by line in an oral exam. |
 | Plain CloudFormation | AWS SAM | SAM needs the SAM CLI and a packaging step. Plain CloudFormation deploys with the AWS CLI alone, which matters inside a time-limited Learner Lab session. |
 | Email uniqueness via a guard item in a transaction | GSI on `email` | A GSI is eventually consistent, so a uniqueness check against one is a race. The guard item makes it atomic and gives login a strongly consistent single-key lookup. |
@@ -140,24 +139,43 @@ than something that pretends to be synchronous.
 
 ## 5. Scaling behaviour, and the limit that binds
 
-With `ReservedConcurrentExecutions: 10`, the submission function can run at most
-ten instances at once. Lambda does **not** queue behind reserved concurrency: a
-request that arrives when all ten are busy is rejected immediately with `429`.
-The system is therefore a *loss* system, and the right model is Erlang-B, not a
-waiting queue.
+The Learner Lab allows "a maximum of 10 concurrent running Lambda execution
+environment instances". The project reads that as 10 for the whole account and
+divides them with `ReservedConcurrentExecutions`:
 
-This has a consequence that is easy to get wrong: throttling begins long before
-average utilisation reaches 100%. Keeping losses under 1% with ten instances
-allows only about 4.5 Erlangs of offered load, which is roughly 45% utilisation.
+| Function | Instances | Why |
+|---|---|---|
+| submissions | 5 | start, submit and results: used by every student during the exam |
+| grading | 2 | works through the queue at its own pace; SQS starts no more than 2 |
+| auth, exams, reports | 1 each | used before and after the exam |
 
-`load-tests/concurrency_model.py` computes this and cross-checks it with a
-discrete-event simulation. Both methods agree on roughly **300 to 400
-simultaneous students** before throttling becomes material. Full numbers and
-the method are in `load-test-plan.md`.
+The single auth instance is the price of that split. A login takes 135 ms, so 200
+students who log in within the same minute keep it busy 45% of the time, and about
+as many first attempts are answered with `429 SERVER_BUSY` and have to be sent
+again. The 1,050 accounts of the load test were created the same way: many attempts
+were refused, no account was lost (`evidence/week3/after/07-seed-users.txt` and
+`16-start-up.txt`).
+
+Lambda does **not** queue behind reserved concurrency: a request that arrives when
+all instances of the function are busy is refused at once. The system is therefore
+a *loss* system, and the right model is Erlang-B, not a waiting queue.
+
+This has a consequence that is easy to get wrong: refusals begin long before the
+instances are busy all the time. Keeping them under 1% allows an average of 4.5
+busy instances out of ten, and only 1.4 out of five. That is why the exam function
+gets more memory than it needs: the shorter a request, the fewer instances are
+busy.
+
+A refused request must not look like a server error. API Gateway reports it as
+`500` by default; the template turns it into `429 SERVER_BUSY` with `Retry-After`,
+so a client knows that it can safely try again (`api-design.md`, section 4).
+
+`load-tests/concurrency_model.py` computes both and simulates the load script. How
+well it matches the measurements, and the measurements themselves, are in
+`load-test-plan.md`, sections 3 and 7.
 
 If the cap were lifted, the next limit would be the API Gateway stage throttle
-(100 rps), and after that DynamoDB on-demand partition throughput. Neither is
-reached at this scale.
+(100 requests/s), and after that DynamoDB on-demand partition throughput.
 
 ## 6. Failure modes
 
@@ -166,15 +184,17 @@ reached at this scale.
 | Student double-clicks submit | First request wins the conditional update; the second gets `409 ALREADY_SUBMITTED`. Exactly one queue message. | `test_double_submit_is_rejected_and_grades_once` |
 | Student reloads mid-exam | `/start` returns the same `submissionId` and the same question order. | `test_reload_returns_the_same_paper` |
 | SQS delivers a message twice | The second delivery sees `gradedAt` already set, logs it, and acknowledges. | `test_duplicate_delivery_is_idempotent` |
-| One malformed message in a batch of ten | Treated as a permanent failure, marked on the submission, SNS alert raised; the other nine still grade. | `test_one_bad_message_does_not_fail_the_whole_batch` |
+| One malformed message in a batch | Treated as a permanent failure, marked on the submission, SNS alert raised; the others are still graded. | `test_one_bad_message_does_not_fail_the_whole_batch` |
 | DynamoDB throttles the grading write | Returned in `batchItemFailures`, redelivered, succeeds on retry. | `test_transient_failure_is_returned_for_redelivery` |
 | Grading fails three times | Message moves to the DLQ; the `dlq-not-empty` alarm fires at a threshold of 1. | alarm `-dlq-not-empty` |
+| Every instance of a function is busy | The request is refused with `429 SERVER_BUSY` and `Retry-After: 2`; nothing was executed, so sending it again is safe. | alarm `-submissions-throttled` |
+| A function crashes or times out | The client gets the same `429 SERVER_BUSY`: API Gateway reports a crash and a full function as one type of error. | alarm `-lambda-errors`, for every function; `evidence/week3/after/alarm-fix/` |
 | Worker cannot keep up | Queue backlog grows; the `grading-backlog` alarm fires when the oldest message passes 120 s. | alarm `-grading-backlog` |
 | Password changed after a token was issued | `tokenVersion` no longer matches `tv`; the token is refused with `TOKEN_REVOKED`. | `test_token_is_revoked_when_token_version_changes` |
 | Signing key rotated | Every existing token fails signature verification. Students re-login. Question orders stay correct because the permutations are stored, not only derived. | by design |
 | Exam time expires | Submission inside a 60-second grace window is accepted and flagged `late`; beyond that, `409 ATTEMPT_EXPIRED`. | `test_expired_attempt_cannot_be_submitted` |
 
-## 7. What is deliberately not built in Week 1
+## 7. What is deliberately not built
 
 * No front-end. The API is exercised with curl, the integration tests and Locust.
 * No CORS preflight routes. They are not needed by a non-browser client, and

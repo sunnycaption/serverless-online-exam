@@ -9,7 +9,8 @@ deploy cleanly and then misbehave:
   2. every !Ref / !GetAtt / Condition target exists
   3. no IAM role, user, group or policy is created (lab restriction)
   4. no VPC configuration on any function (avoids NAT Gateway charges)
-  5. reserved concurrency within the assignment's limit of 10
+  5. reserved concurrency within the limit of 10, per function and in total: the
+     Learner Lab counts running instances for the whole account
   6. Project and Owner tags on every taggable resource
   7. DynamoDB AttributeDefinitions exactly match every key schema
   8. SQS redrive policy present with maxReceiveCount = 3
@@ -196,6 +197,7 @@ for name, condition in conditions.items():
 
 # --- 3 to 6. Learner Lab and policy checks ----------------------------------
 
+reserved_total = 0
 for logical_id, resource in resources.items():
     resource_type = resource.get("Type", "")
     properties = resource.get("Properties", {}) or {}
@@ -225,9 +227,12 @@ for logical_id, resource in resources.items():
                 if value is not None and float(value) > CONCURRENCY_CAP:
                     fail("parameter %s has %s %s, above the limit of %d"
                          % (reserved["Ref"], field, value, CONCURRENCY_CAP))
+            reserved_total += int(spec.get("Default", 0))
             if spec.get("MaxValue") is None:
                 fail("parameter %s has no MaxValue, so the limit of %d is not enforced"
                      % (reserved["Ref"], CONCURRENCY_CAP))
+        elif isinstance(reserved, int):
+            reserved_total += reserved
 
     if resource_type in TAGGABLE:
         tags = properties.get("Tags") or []
@@ -270,6 +275,10 @@ for logical_id, resource in resources.items():
         elif redrive.get("maxReceiveCount") != 3:
             fail("queue %s has maxReceiveCount %r; the design calls for 3"
                  % (logical_id, redrive.get("maxReceiveCount")))
+
+if reserved_total > CONCURRENCY_CAP:
+    fail("reserved concurrency adds up to %d across all functions, above the limit of %d"
+         % (reserved_total, CONCURRENCY_CAP))
 
 
 # --- 9. consumer timeout vs visibility timeout ------------------------------

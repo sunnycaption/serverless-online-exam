@@ -14,6 +14,7 @@ from common.responses import created, ok, to_plain
 from common.router import Router
 
 logger = get_logger("exams")
+aws.preload(config.get_jwt_secret)
 
 PUBLIC_EXAM_FIELDS = (
     "examId",

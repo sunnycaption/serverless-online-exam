@@ -200,26 +200,51 @@ of showing mojibake.
 
 ## 4. Throttling
 
-Stage-level throttling is configured on `/*` for all methods:
-`ThrottlingRateLimit: 100` requests per second with `ThrottlingBurstLimit: 200`.
-Exceeding it returns `429` with an API Gateway error body, before any Lambda is
-invoked and therefore before anything is billed for compute.
+Two limits refuse work, and both answer `429`:
 
-This is a different mechanism from Lambda reserved concurrency, and the report
-should keep them apart:
+| Who refuses | Limit | Body | Metric |
+|---|---|---|---|
+| API Gateway | request *rate*: the stage limit, and tighter limits on start, submit and results | `{"message":"Too Many Requests"}` | `4XXError` |
+| Lambda | *simultaneous executions*: the function's reserved concurrency | `{"error":{"code":"SERVER_BUSY", ...}}` with `Retry-After: 2` | Lambda `Throttles` |
 
-* **API Gateway throttle** — a token bucket on request *rate*. Rejects at the
-  edge. Appears in the `4XXError` metric.
-* **Lambda reserved concurrency** — a cap on *simultaneous executions*. Rejects
-  after API Gateway has accepted the request. Appears in the `Throttles` metric.
+A client should treat both the same way: wait, then send the same request again.
+Nothing was executed, so repeating it is safe. `429 ATTEMPT_LIMIT_REACHED` and
+`429 ACCOUNT_LOCKED` are different: they come from the application, and retrying
+does not help.
 
-Both return 429 to the client, so only the server-side metrics distinguish them.
-`load-tests/fetch_cloudwatch.py` pulls both.
+**Why `SERVER_BUSY` needs configuration.** Lambda refuses with its own 429, but API
+Gateway reports a refused integration as `500 Internal server error`. The gateway
+response `INTEGRATION_FAILURE` in the template turns it back into a 429. AWS does not
+document which type applies. The first deployment used `API_CONFIGURATION_ERROR`, still
+answered 500, and the reply itself named the right type
+(`evidence/week3/after/wrong-response-type/04-burst.txt`).
 
-Per-method throttles are possible (a tighter limit on `/submit`, say) but are
-left out of Week 1: a `MethodSettings` entry with a wrong `ResourcePath` fails
-the stack update, and a failed deployment inside a short lab session is a worse
-outcome than a coarser throttle.
+**What that choice costs.** A function that crashes or times out has the same type. Its
+callers used to get a 502 and now get `429 SERVER_BUSY`. A gateway response has one
+fixed status per type and
+[no conditions](https://docs.aws.amazon.com/apigateway/latest/developerguide/api-gateway-gatewayResponse-definition.html),
+so the API cannot tell the two apart. The alarm `-lambda-errors` does: it covers every
+function and fires on the first unhandled error
+(`evidence/week3/after/alarm-fix/04-crashed-function.txt`). It looks back five minutes, and
+went back to OK ten minutes after the test (`05-alarm-history.txt`).
+With a window of one minute it missed the crash test of 17:39 UTC, most likely because
+that error reached CloudWatch after the minute had been judged. Errors that the code
+catches are not affected, the function answers those itself.
+
+**CloudWatch still says 5XX.** API Gateway counts a full Lambda in its `5XXError` metric
+although the client receives a 429, so the alarm `-api-5xx` fires as well. To see what
+clients really received, look at Locust's `_failures.csv` and at the replies in
+`04-burst.txt`.
+
+Any other error of API Gateway itself keeps its status and names its type in the same
+format, for example `{"error":{"code":"INTEGRATION_TIMEOUT", ...}}` with a 504.
+
+**Why the route limits are not enough.** AWS applies them on a best-effort basis.
+In the 200-user run of 2026-12-23, 20 simultaneous requests passed a burst limit
+of 3. They reduce the load on Lambda; the gateway response is what guarantees that
+the client never sees overload as a server error.
+
+`load-tests/fetch_cloudwatch.py` reads both metrics.
 
 ## 5. Known gaps
 

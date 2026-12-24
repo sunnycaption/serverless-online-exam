@@ -133,6 +133,7 @@ if redrive:
 done
 
 head2 "Lambda functions and reserved concurrency"
+TOTAL_RESERVED=0
 for fn in auth exams submissions grading reports; do
   name="${PROJECT}-${STAGE}-${fn}"
   cfg="$(aws lambda get-function-configuration --function-name "${name}" --region "${REGION}" \
@@ -140,6 +141,7 @@ for fn in auth exams submissions grading reports; do
   if [[ -z "${cfg}" ]]; then bad "${name}: MISSING"; continue; fi
   reserved="$(aws lambda get-function-concurrency --function-name "${name}" --region "${REGION}" \
     --query 'ReservedConcurrentExecutions' --output text 2>/dev/null)"
+  [[ "${reserved}" =~ ^[0-9]+$ ]] && TOTAL_RESERVED=$((TOTAL_RESERVED + reserved))
   printf '%s' "${cfg}" | pycheck -c "
 import json, sys
 c = json.load(sys.stdin)
@@ -154,6 +156,12 @@ print('  [info]   %s: role=%s layers=%d vpc=%s' % (
     bool((c.get('VpcConfig') or {}).get('VpcId'))))
 "
 done
+# The lab's limit of 10 running instances is for the account, not per function.
+if [[ "${TOTAL_RESERVED}" -le 10 ]]; then
+  ok "reserved concurrency of all functions together = ${TOTAL_RESERVED}"
+else
+  bad "reserved concurrency of all functions together = ${TOTAL_RESERVED}, above the lab limit of 10"
+fi
 
 head2 "SQS to Lambda event source mapping"
 aws lambda list-event-source-mappings --function-name "${PROJECT}-${STAGE}-grading" \

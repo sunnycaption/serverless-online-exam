@@ -17,6 +17,7 @@ from common.responses import ok, to_plain
 from common.router import Router
 
 logger = get_logger("reports")
+aws.preload(config.get_jwt_secret, aws.s3)
 
 CSV_COLUMNS = (
     "submissionId",

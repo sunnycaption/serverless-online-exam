@@ -1,95 +1,37 @@
 # Evidence
 
-Required by the assignment: console and CLI screenshots showing **Account ID,
-Region and time**, source code and templates in Git, a report with an
-architecture diagram, and a demo video of at most 10 minutes.
+Every transcript of weeks 2 and 3 starts with the Account ID, region, UTC time and
+commit hash. The resources live in the student's Learner Lab account and only exist
+while a lab session runs, so the raw data is kept here.
 
-Every screenshot must show Account ID, Region and the time. In the console these
-are in the top navigation bar; for CLI output, `infra/deploy.sh` and
-`infra/verify.sh` print all three at the top of their output.
+## Re-check the numbers without AWS
 
----
+These commands need only Python and the files in this repository:
 
-## Week 1
+```bash
+python load-tests/analyze_results.py evidence/week3/after  # requests, latency, errors; client against CloudWatch
+python scripts/measured_cost.py evidence/week3/after       # cost from the CloudWatch counts
+python load-tests/concurrency_model.py --compare           # capacity model against the measured runs
+python infra/validate_template.py                          # 12 rules over the template
+python infra/mutation_test.py                              # 8 deliberate errors, all must be caught
+```
 
-### Environment
-- [ ] `week1/environment-audit.txt` — `bash scripts/check-env.sh > evidence/week1/environment-audit.txt`
-- [ ] `week1/test-suite.txt` — `python3 -m pytest tests/unit -q > evidence/week1/test-suite.txt`
-- [ ] `week1/docker-verification.txt` — the transcript from `docs/docker-guide.md` section 7
-- [ ] `week1/template-validation.txt` — `python3 infra/validate_template.py > evidence/week1/template-validation.txt`
+`*_stats.csv` is Locust's own summary, seen from the client. `*-cloudwatch.json` holds
+what AWS counted in the same window. The two are independent, which is what makes the
+comparison worth something. The first two commands take any folder with these files:
+`evidence/week3/load`, `after/run2` and `after` are the three sets of week 3.
 
-### AWS identity and lab
-- [ ] `week1/aws-identity.png` — `aws sts get-caller-identity` output
-- [ ] `week1/learner-lab.png` — the lab page showing the session is running and the remaining credit
+## Week 1 (`week1/`, offline)
 
-### Deployment
-- [ ] `week1/deploy-output.txt` — `bash infra/deploy.sh 2>&1 | tee evidence/week1/deploy-output.txt`
-- [ ] `week1/verify-output.txt` — `bash infra/verify.sh 2>&1 | tee evidence/week1/verify-output.txt`
-- [ ] `week1/cloudformation-stack.png` — stack in `CREATE_COMPLETE` with the resource count
-- [ ] `week1/cloudformation-resources.png` — the resource list
-
-### Per service
-- [ ] `week1/dynamodb-tables.png` — four tables, on-demand, showing the GSIs
-- [ ] `week1/dynamodb-submissions-indexes.png` — both GSIs with their projections
-- [ ] `week1/s3-bucket-public-access.png` — all four blocks on
-- [ ] `week1/s3-bucket-encryption.png` — AES256 default encryption
-- [ ] `week1/sqs-queues.png` — grading queue and DLQ with `maxReceiveCount: 3`
-- [ ] `week1/sns-topic.png` — topic with a **confirmed** subscription
-- [ ] `week1/lambda-functions.png` — five functions
-- [ ] `week1/lambda-concurrency.png` — reserved concurrency on each, **none above 10**
-- [ ] `week1/apigateway-stage.png` — stage showing the throttle rate and burst
-- [ ] `week1/cloudwatch-alarms.png` — 12 alarms, each with an SNS action
-- [ ] `week1/cloudwatch-dashboard.png` — the dashboard
-- [ ] `week1/tags.png` — `Project` and `Owner` tags on resources
-
-### Working system
-- [ ] `week1/integration-tests.txt` — `pytest tests/integration -v`
-- [ ] `week1/api-smoke.txt` — the curl transcript from `docs/deployment-guide.md` section 5
-- [ ] `week1/no-answer-leak.txt` — the `grep -c answerIndex` check returning 0
-- [ ] `week1/admin-gate.txt` — self-assigning `role: admin` returning 403
-
----
-
-## Weeks 2 to 4
-
-### Load testing (advanced requirement 1)
-- [ ] `loadtest/u200-*.html`, `u500-*.html`, `u1000-*.html` — Locust reports
-- [ ] `loadtest/analyze-output.txt` — `analyze_results.py` output
-- [ ] `loadtest/cloudwatch-throttles-200.png`, `-500.png`, `-1000.png`
-- [ ] `loadtest/cloudwatch-concurrency.png` — peak at exactly 10, never above
-- [ ] `loadtest/cloudwatch-queue-backlog.png`
-- [ ] `loadtest/cloudwatch-snapshot.json` — `fetch_cloudwatch.py --output`
-
-### Alarms and notifications (advanced requirement 2)
-- [ ] `alarms/alarm-in-alarm-state.png` — `submissions-throttled` in ALARM
-- [ ] `alarms/alarm-history.png` — state transitions during the load test
-- [ ] `alarms/sns-email.png` — the alert email actually received
-
-### Security (advanced requirement 3)
-- [ ] `security/jwt-tests.txt` — the 53 JWT tests passing
-- [ ] `security/tampered-token.txt` — 401 on a modified token
-- [ ] `security/expired-token.txt` — 401 on an expired token
-- [ ] `security/validation-rejections.txt` — 400 on invalid input per endpoint
-- [ ] `security/s3-anonymous-403.txt` — anonymous GET on the bucket returning 403
-
-### Cost (advanced requirement 4)
-- [ ] `cost/cost-explorer-by-service.png`
-- [ ] `cost/learner-lab-credit.png` — credit before and after
-- [ ] `cost/cost-model-output.txt` — `python3 scripts/cost_model.py`
-
-### Final
-- [ ] `final/architecture-diagram.png` — from `docs/architecture.md`
-- [ ] `final/demo-video.mp4` — **10 minutes maximum**
-- [ ] `final/cleanup-output.txt` — `infra/cleanup.sh` transcript
-
----
+Environment audit, test suite, template validation, Docker, and the deployment scripts
+run against a stand-in for the AWS CLI. Nothing in this folder comes from AWS.
 
 ## Rules
 
 * **Never fabricate a screenshot.** A missing screenshot costs a mark; a faked
   one is academic misconduct.
 * **Never mark something VERIFIED that was not checked.** `PROGRESS.md` has a
-  BLOCKED state for exactly this.
+  COMPLETED state for exactly this.
 * **Redact credentials.** Account ID is required and fine. Access keys, secret
   keys and session tokens must never appear. If a terminal screenshot includes
   `aws_secret_access_key`, retake it.
@@ -133,15 +75,48 @@ B/B2: deployed anyway (validator skipped in the lab copy only), the routes
 return 500 and verify.sh fails 2 checks. C: back to POST, deploy.sh and
 verify.sh 14/14, stack outputs.
 
-## Week 3 (`week3/`, Learner Lab, 2026-12-23)
+## Week 3 (`week3/`, Learner Lab, 2026-12-23 and 24)
 
-- `01`-`12`: the runs the report uses, each with account, region, UTC time and commit.
+Three sets of load tests ran on 23 December. The last one, in `after/`, has the main figures of
+the report.
+
+- `01`-`12`: the steps of the first set, each with account, region, UTC time and commit.
 - `load/`: per load level (u200, u500, u1000) the Locust `_stats.csv`, `_failures.csv`,
   `_stats_history.csv`, HTML report, and `-cloudwatch.json` for the same window (UTC).
   The u200 window also contains the last registrations of the seeding step, so its
   API Gateway request count is higher than Locust's; Lambda figures are not affected.
-- `before-trigger-fix/`: the grading trigger was Disabled; verify.sh printed [FAIL]
-  but counted 0 failures. A test account's token is redacted in the traceback.
+- `after/`: the third set, from 17:35 UTC, commit 363e852, with every fix except the one to
+  the alarms (next item). One file per step
+  of `scripts/run-week3.sh`, and per load level the same files as in `load/`.
+  `model-prediction.json` was committed before the run. `20-new-connection.txt` (17:15 UTC)
+  measures what opening a connection costs. The `ValidationError` in `01-deploy.txt` is AWS
+  refusing to check a template of more than 51,200 bytes. The deployment itself went through
+  S3 and succeeded, and `deploy.sh` no longer asks for that check.
+- `after/alarm-fix/`: the alarm `lambda-errors` missed the crash test of 17:39 UTC
+  (`after/04-crashed-function.txt`; `after/17-alarms.txt` has no entry for it). This folder
+  holds the deployment of the fix, commit 6b8f403, on 24 December from AWS CloudShell, and
+  the crash test repeated with it: the alarm fired after 55 s and SNS took the message. The
+  commit changes only the alarms and the lab script, so the load tests still describe the
+  system.
+- `after/06-expired-token.txt`, `19-billing.txt`, `21-time-per-route.txt`,
+  `22-slow-grading.txt`, `24-5xx-before-the-load-tests.txt` and
+  `alarm-fix/05-alarm-history.txt` were written later on 24 December, so their headers name
+  a later commit than the load tests. File 24 explains the 5XX that the dashboard
+  (`after/screenshots/07-dashboard.png`, e-mail address covered) shows while the accounts
+  are created.
+- `after/23-recheck-on-lab.txt`: the commands of the report's section 8, run on 24 December
+  in the Learner Lab terminal from a fresh clone and without AWS credentials.
+- `after/run2/`: the second set, 16:41 to 17:25 UTC, commit afba5e6. No client received a 500,
+  but at 1,000 users the grading queue grew to 45 s. Its 500-user window also contains the 30
+  requests of `20-new-connection.txt`. These files were written in the folder above, so the
+  paths printed inside them lack `run2/`.
+- `after/wrong-response-type/`: the first attempt at the fix, 16:21 UTC. A full Lambda was
+  still answered with 500, because the gateway response had the wrong type; the replies in
+  `04-burst.txt` name the right one. The header of `04-crashed-function.txt` in this folder
+  says afba5e6, but the deployed stack was still d803e5a.
+- `screenshots/`: the first set and the confirmed SNS address. `*-crop.png` are the same
+  pictures cut to the terminal, for the report.
+- `before-trigger-fix/`: the grading trigger was Disabled and 400 papers were waiting;
+  verify.sh printed [FAIL] but counted 0 failures. A test account's token is redacted in the traceback.
 - `discarded/`: earlier attempts (rejected route path, stage limit not applied, and a
   sweep stopped because its students would have run out of attempts).
-- Re-check the cost without AWS: `python scripts/measured_cost.py evidence/week3/load`

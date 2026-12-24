@@ -108,8 +108,9 @@ reasons the orders are persisted rather than only derived.
   prefix would be interchangeable. `test_long_password_is_accepted_in_full`
   asserts they are not.
 
-Measured cost: 210,000 iterations is about 32 ms on one full core, roughly
-111 ms at the 512 MB the auth function is given.
+Measured cost: a registration or login takes 135 ms on Lambda with 1,769 MB, one full
+vCPU (2026-12-23, `evidence/week3/after/16-start-up.txt`). With 512 MB it took 392 ms.
+The function has that much memory because a single instance serves every login.
 
 ### Account protection
 

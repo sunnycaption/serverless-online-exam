@@ -1,0 +1,33 @@
+========================================================================
+ 03-mutation-test
+ Account ID : 471211072836
+ Region     : us-east-1
+ Stack      : serverless-online-exam-dev
+ UTC time   : 2026-12-23 17:39:00Z
+ Commit     : 363e852
+========================================================================
+========================================================================
+Mutation test: infra/validate_template.py
+UTC time : 2026-12-23 17:39:00Z
+Commit   : 363e852
+========================================================================
+baseline (template goc): PASS
+[CAUGHT] 1. vuot gioi han concurrency (MaxValue 10 -> 50)
+         PROBLEM parameter SubmissionsReservedConcurrency has MaxValue 50, above the limit of 10
+[CAUGHT] 2. doi ten route /exams/{examId}/start -> /begin
+         PROBLEM the API exposes POST /exams/{examId}/begin but no handler registers it; it would return 404
+[CAUGHT] 3. thieu AttributeDefinition submittedAt cua bang submissions
+         PROBLEM table SubmissionsTable uses key attribute(s) submittedAt that are not in AttributeDefinitions
+[CAUGHT] 4. thieu bien moi truong GRADING_QUEUE_URL
+         PROBLEM function SubmissionsFunction reads config.grading_queue_url but GRADING_QUEUE_URL is not in its environment
+[CAUGHT] 5. them mot IAM role
+         PROBLEM resource ExtraRole is of type AWS::IAM::Role; the Learner Lab forbids creating IAM identities
+[CAUGHT] 6. dung YAML anchor
+         PROBLEM line 405 declares a YAML anchor or alias, which CloudFormation rejects
+[CAUGHT] 7. integration GET /exams khai httpMethod GET thay vi POST
+         PROBLEM GET /exams: Lambda proxy integration httpMethod is 'GET' but must be POST (Lambda is invoked through the POST-only Invoke API)
+[CAUGHT] 8. tong concurrency cua 5 function vuot 10 (grading 2 -> 3)
+         PROBLEM reserved concurrency adds up to 11 across all functions, above the limit of 10
+
+Result: 8/8 caught, baseline PASS
+exit status: 0

@@ -1,0 +1,107 @@
+{
+  "assumptions": {
+    "slots": 5,
+    "serviceScale": 0.31,
+    "firstRequestSeconds": 0.74,
+    "routeLimits": {
+      "start": [
+        40,
+        5
+      ],
+      "submit": [
+        40,
+        5
+      ],
+      "results": [
+        40,
+        5
+      ]
+    }
+  },
+  "capacity": {
+    "slots": 5,
+    "meanServiceMs": 23.0,
+    "rows": [
+      {
+        "refusedPercent": 0.1,
+        "erlangs": 0.76,
+        "requestsPerSecond": 33.1,
+        "loopingUsers": 616
+      },
+      {
+        "refusedPercent": 1.0,
+        "erlangs": 1.36,
+        "requestsPerSecond": 59.1,
+        "loopingUsers": 1101
+      },
+      {
+        "refusedPercent": 5.0,
+        "erlangs": 2.22,
+        "requestsPerSecond": 96.3,
+        "loopingUsers": 1795
+      }
+    ]
+  },
+  "runs": [
+    {
+      "requests": 3336,
+      "papers": 1033,
+      "refused": 0,
+      "routeLimited": 150,
+      "attemptLimit": 0,
+      "papersLost": 0,
+      "refusedPercent": 4.5,
+      "requestsPerSecond": 11.1,
+      "peakLambdas": 5,
+      "p50Ms": 101,
+      "p95Ms": 201,
+      "name": "200 cold",
+      "users": 200
+    },
+    {
+      "requests": 3375,
+      "papers": 1047,
+      "refused": 1,
+      "routeLimited": 150,
+      "attemptLimit": 0,
+      "papersLost": 0,
+      "refusedPercent": 4.47,
+      "requestsPerSecond": 11.2,
+      "peakLambdas": 5,
+      "p50Ms": 101,
+      "p95Ms": 201,
+      "name": "200 warm",
+      "users": 200
+    },
+    {
+      "requests": 8385,
+      "papers": 2558,
+      "refused": 3,
+      "routeLimited": 484,
+      "attemptLimit": 0,
+      "papersLost": 0,
+      "refusedPercent": 5.81,
+      "requestsPerSecond": 27.9,
+      "peakLambdas": 5,
+      "p50Ms": 101,
+      "p95Ms": 201,
+      "name": "500 warm",
+      "users": 500
+    },
+    {
+      "requests": 17277,
+      "papers": 4898,
+      "refused": 81,
+      "routeLimited": 1636,
+      "attemptLimit": 0,
+      "papersLost": 0,
+      "refusedPercent": 9.94,
+      "requestsPerSecond": 57.6,
+      "peakLambdas": 5,
+      "p50Ms": 100,
+      "p95Ms": 201,
+      "name": "1000 warm",
+      "users": 1000
+    }
+  ]
+}

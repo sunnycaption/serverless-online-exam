@@ -1,0 +1,20 @@
+========================================================================
+ 19-billing
+ Account ID : 471211072836
+ Region     : us-east-1
+ Stack      : serverless-online-exam-dev
+ UTC time   : 2026-12-23 17:25:10Z
+ Commit     : afba5e6
+========================================================================
+USD before the lab's credits. The last day is incomplete: AWS needs about 24 hours.
+2026-12-17	0.2598734766
+2026-12-18	0.135485153
+2026-12-19	0.135485153
+2026-12-20	0.135485153
+2026-12-21	0.135485153
+2026-12-22	0.135485153
+2026-12-23	0.0395161277
+--- 2026-12-23 (three load runs) by service
+Amazon DynamoDB	0
+AmazonCloudWatch	0.0395161277
+exit status: 0

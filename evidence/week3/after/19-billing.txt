@@ -1,0 +1,29 @@
+========================================================================
+ 19-billing
+ Account ID : 471211072836
+ Region     : us-east-1
+ Stack      : serverless-online-exam-dev
+ UTC time   : 2026-12-24 03:21:38Z
+ Commit     : 5465937
+========================================================================
+USD before the lab's credits. The last day is incomplete: AWS needs about 24 hours.
+2026-12-17	0.2598734766
+2026-12-18	0.135485153
+2026-12-19	0.135485153
+2026-12-20	0.135485153
+2026-12-21	0.135485153
+2026-12-22	0.135485153
+2026-12-23	0.3708495417
+2026-12-24	0
+--- 2026-12-23 by service
+AWS CloudFormation	0
+AWS Cost Explorer	0.04
+AWS Key Management Service	0.001302
+AWS Lambda	0
+Amazon API Gateway	0.129304
+Amazon DynamoDB	0.1062791875
+Amazon Simple Notification Service	0
+Amazon Simple Queue Service	0
+Amazon Simple Storage Service	0.0002147038
+AmazonCloudWatch	0.0937496504
+exit status: 0

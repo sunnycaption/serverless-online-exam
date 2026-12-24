@@ -1,11 +1,31 @@
-"""Lazily created AWS clients.
+"""AWS clients, created on first use and then kept.
 
-boto3 is imported inside the accessors, not at module import time, for two
-reasons: it keeps cold starts marginally cheaper for functions that do not use
-every service, and it lets the pure-logic modules be unit-tested on a machine
-with no boto3 and no credentials.
+boto3 is imported inside the accessors, not at module import time, so that the
+pure-logic modules can be unit-tested on a machine with no boto3 and no
+credentials. In Lambda that alone would push the work into the first request of
+every new instance, so each handler calls preload() when it is imported.
 """
+import logging
+import os
+
 _cache = {}
+
+
+def preload(*loaders):
+    """Do the slow first-use work while Lambda initialises.
+
+    Importing boto3 and creating clients takes about 0.75 s of CPU. Inside the
+    first request, at 256 MB, it held one of the few Lambda instances for about
+    4 s (measured 2026-12-23). Does nothing outside Lambda. A loader that fails is
+    logged and left to the request path, which tries again and reports it.
+    """
+    if "AWS_LAMBDA_FUNCTION_NAME" not in os.environ:
+        return
+    for load in (ddb_resource,) + loaders:
+        try:
+            load()
+        except Exception:  # noqa: BLE001
+            logging.getLogger(__name__).exception("preload failed")
 
 
 def _client(service):
@@ -17,14 +37,18 @@ def _client(service):
     return _cache[key]
 
 
+def ddb_resource():
+    if "ddb_resource" not in _cache:
+        import boto3
+
+        _cache["ddb_resource"] = boto3.resource("dynamodb")
+    return _cache["ddb_resource"]
+
+
 def table(name):
     key = "table:" + name
     if key not in _cache:
-        import boto3
-
-        if "ddb_resource" not in _cache:
-            _cache["ddb_resource"] = boto3.resource("dynamodb")
-        _cache[key] = _cache["ddb_resource"].Table(name)
+        _cache[key] = ddb_resource().Table(name)
     return _cache[key]
 
 

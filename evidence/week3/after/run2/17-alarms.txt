@@ -1,0 +1,71 @@
+========================================================================
+ 17-alarms
+ Account ID : 471211072836
+ Region     : us-east-1
+ Stack      : serverless-online-exam-dev
+ UTC time   : 2026-12-23 17:25:04Z
+ Commit     : afba5e6
+========================================================================
+--- StateUpdate
+2026-12-23T16:22:04	submissions-throttled	Alarm updated from OK to ALARM
+2026-12-23T16:23:56	api-5xx	Alarm updated from OK to ALARM
+2026-12-23T16:28:04	submissions-throttled	Alarm updated from ALARM to OK
+2026-12-23T16:29:56	api-5xx	Alarm updated from ALARM to OK
+2026-12-23T16:42:05	lambda-errors	Alarm updated from INSUFFICIENT_DATA to ALARM
+2026-12-23T16:44:05	lambda-errors	Alarm updated from ALARM to OK
+2026-12-23T16:45:04	submissions-throttled	Alarm updated from OK to ALARM
+2026-12-23T16:45:05	lambda-errors	Alarm updated from OK to ALARM
+2026-12-23T16:45:56	api-5xx	Alarm updated from OK to ALARM
+2026-12-23T16:46:05	lambda-errors	Alarm updated from ALARM to OK
+2026-12-23T16:46:35	auth-throttled	Alarm updated from OK to ALARM
+2026-12-23T16:46:35	api-4xx	Alarm updated from OK to ALARM
+2026-12-23T16:47:35	api-4xx	Alarm updated from ALARM to OK
+2026-12-23T16:52:04	submissions-throttled	Alarm updated from ALARM to OK
+2026-12-23T16:54:04	submissions-throttled	Alarm updated from OK to ALARM
+2026-12-23T16:55:04	submissions-throttled	Alarm updated from ALARM to OK
+2026-12-23T16:55:56	api-5xx	Alarm updated from ALARM to OK
+2026-12-23T16:59:35	auth-throttled	Alarm updated from ALARM to OK
+2026-12-23T17:01:04	submissions-throttled	Alarm updated from OK to ALARM
+2026-12-23T17:02:56	api-5xx	Alarm updated from OK to ALARM
+2026-12-23T17:03:04	submissions-throttled	Alarm updated from ALARM to OK
+2026-12-23T17:03:56	api-5xx	Alarm updated from ALARM to OK
+2026-12-23T17:10:04	submissions-throttled	Alarm updated from OK to ALARM
+2026-12-23T17:10:56	api-5xx	Alarm updated from OK to ALARM
+2026-12-23T17:11:56	api-5xx	Alarm updated from ALARM to OK
+2026-12-23T17:12:56	api-5xx	Alarm updated from OK to ALARM
+2026-12-23T17:13:04	submissions-throttled	Alarm updated from ALARM to OK
+2026-12-23T17:13:56	api-5xx	Alarm updated from ALARM to OK
+2026-12-23T17:14:04	submissions-throttled	Alarm updated from OK to ALARM
+2026-12-23T17:15:56	api-5xx	Alarm updated from OK to ALARM
+2026-12-23T17:16:56	api-5xx	Alarm updated from ALARM to OK
+2026-12-23T17:17:04	submissions-throttled	Alarm updated from ALARM to OK
+2026-12-23T17:18:04	submissions-throttled	Alarm updated from OK to ALARM
+2026-12-23T17:18:56	api-5xx	Alarm updated from OK to ALARM
+2026-12-23T17:19:35	api-4xx	Alarm updated from OK to ALARM
+--- Action
+2026-12-23T16:22:04	submissions-throttled	Successfully executed action alerts
+2026-12-23T16:23:56	api-5xx	Successfully executed action alerts
+2026-12-23T16:28:04	submissions-throttled	Successfully executed action alerts
+2026-12-23T16:42:05	lambda-errors	Successfully executed action alerts
+2026-12-23T16:45:04	submissions-throttled	Successfully executed action alerts
+2026-12-23T16:45:05	lambda-errors	Successfully executed action alerts
+2026-12-23T16:45:56	api-5xx	Successfully executed action alerts
+2026-12-23T16:46:35	auth-throttled	Successfully executed action alerts
+2026-12-23T16:46:35	api-4xx	Successfully executed action alerts
+2026-12-23T16:52:04	submissions-throttled	Successfully executed action alerts
+2026-12-23T16:54:04	submissions-throttled	Successfully executed action alerts
+2026-12-23T16:55:04	submissions-throttled	Successfully executed action alerts
+2026-12-23T17:01:04	submissions-throttled	Successfully executed action alerts
+2026-12-23T17:02:56	api-5xx	Successfully executed action alerts
+2026-12-23T17:03:04	submissions-throttled	Successfully executed action alerts
+2026-12-23T17:10:04	submissions-throttled	Successfully executed action alerts
+2026-12-23T17:10:56	api-5xx	Successfully executed action alerts
+2026-12-23T17:12:56	api-5xx	Successfully executed action alerts
+2026-12-23T17:13:04	submissions-throttled	Successfully executed action alerts
+2026-12-23T17:14:04	submissions-throttled	Successfully executed action alerts
+2026-12-23T17:15:56	api-5xx	Successfully executed action alerts
+2026-12-23T17:17:04	submissions-throttled	Successfully executed action alerts
+2026-12-23T17:18:04	submissions-throttled	Successfully executed action alerts
+2026-12-23T17:18:56	api-5xx	Successfully executed action alerts
+2026-12-23T17:19:35	api-4xx	Successfully executed action alerts
+exit status: 0

@@ -1,0 +1,28 @@
+========================================================================
+ 22-slow-grading
+ Account ID : 471211072836
+ Region     : us-east-1
+ Stack      : serverless-online-exam-dev
+ UTC time   : 2026-12-24 02:48:46Z
+ Commit     : 5465937
+========================================================================
+Why did a few papers of the third load run take up to 13 s to be graded?
+
+Logs Insights on /aws/lambda/serverless-online-exam-dev-grading, 2026-12-23T17:49:00Z to 2026-12-23T18:19:00Z:
+  filter @type = "REPORT" | stats count(*) as calls, max(@duration) as longest_ms
+1544	611.86
+
+200 users, new instances: papers handed in from 17:49:57 to 17:50:12, submittedAt and gradedAt:
+2026-12-23T17:49:58Z	2026-12-23T17:50:10Z
+2026-12-23T17:49:58Z	2026-12-23T17:50:11Z
+2026-12-23T17:50:10Z	2026-12-23T17:50:12Z
+2026-12-23T17:50:12Z	2026-12-23T17:50:14Z
+
+Logs Insights on /aws/lambda/serverless-online-exam-dev-grading, 2026-12-23T17:49:57Z to 2026-12-23T17:50:13Z:
+  filter @type = "REPORT" | fields @timestamp, @duration | sort @timestamp
+2026-12-23 17:49:58.100	22.59
+2026-12-23 17:49:58.952	22.78
+2026-12-23 17:50:10.581	24.03
+2026-12-23 17:50:11.509	22.8
+2026-12-23 17:50:12.482	21.85
+exit status: 0

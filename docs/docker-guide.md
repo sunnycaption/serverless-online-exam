@@ -40,7 +40,7 @@ What is used instead:
 
 * **`tests/fakes.py`** — in-memory DynamoDB, SQS, S3, SNS and SSM that interpret
   the real `UpdateExpression`, `ConditionExpression`, `ProjectionExpression` and
-  GSI projections. 289 tests run offline in about 4 seconds. They model index
+  GSI projections, so the unit tests run offline. They model index
   projections, so reading an attribute a real GSI does not project fails the
   test rather than passing locally and breaking in AWS.
 * **`tests/integration/test_live_api.py`** — the same flows against the real
@@ -136,7 +136,7 @@ the compose file expects. The result is about 152 MB and takes under a minute.
 Afterwards the compose services work normally:
 
 ```bash
-docker compose run --rm tests        # 289 passed
+docker compose run --rm tests        # every test must pass
 docker compose run --rm validate
 docker compose run --rm package
 ```

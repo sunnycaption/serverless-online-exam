@@ -1,0 +1,17 @@
+========================================================================
+ 04-crashed-function
+ Account ID : 471211072836
+ Region     : us-east-1
+ Stack      : serverless-online-exam-dev
+ UTC time   : 2026-12-24 02:24:10Z
+ Commit     : 6b8f403
+========================================================================
+GET /reports/exams/x/stats without a token. HTTP 401 means the function answered.
+healthy:  {"error": {"code": "TOKEN_MALFORMED", "message": "Authentication failed"}, "requestId": "f97803b6-a9e0-4d3c-8cb3-fc2a195eb0c7"} HTTP 401
+broken.nope
+crashing: {"error":{"code":"SERVER_BUSY","message":"All exam servers are busy. Retry in a few seconds."}} HTTP 429
+handler.lambda_handler
+restored: {"error": {"code": "TOKEN_MALFORMED", "message": "Authentication failed"}, "requestId": "8a6cb63d-ac09-450a-a012-c1efd4b9eaa1"} HTTP 401
+Crashed at 2026-12-24T02:24:19Z. The alarm lambda-errors, checked for up to 5 minutes:
+2026-12-24T02:25:14.718000+00:00	Alarm updated from OK to ALARM
+exit status: 0

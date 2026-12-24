@@ -113,11 +113,12 @@ def main():
         return 0
 
     # --- cloudformation ---------------------------------------------------
-    if argv[:2] == ["cloudformation", "validate-template"]:
-        out(json.dumps({"Parameters": [], "Description": "mock"}))
-        return 0
-
     if argv[:2] == ["cloudformation", "deploy"]:
+        template = argv[argv.index("--template-file") + 1]
+        if os.path.getsize(template) > 51200 and "--s3-bucket" not in argv:
+            sys.stderr.write("Templates with a size greater than 51,200 bytes must be "
+                             "deployed via an S3 Bucket.\n")
+            return 255
         out("Waiting for changeset to be created..\nWaiting for stack create/update to complete\n"
             "Successfully created/updated stack - serverless-online-exam-dev")
         return 0
@@ -216,7 +217,7 @@ def main():
 
     if argv[:2] == ["lambda", "get-function-concurrency"]:
         name = argv[argv.index("--function-name") + 1]
-        reserved = {"auth": 5, "exams": 5, "submissions": 10, "grading": 5, "reports": 2}
+        reserved = {"auth": 1, "exams": 1, "submissions": 5, "grading": 2, "reports": 1}
         out(str(reserved.get(name.rsplit("-", 1)[-1], 5)))
         return 0
 
@@ -229,7 +230,7 @@ def main():
             out("00000000-0000-0000-0000-000000000000")
             return 0
         out(json.dumps({"EventSourceMappings": [
-            {"State": "Enabled", "BatchSize": 10, "MaximumBatchingWindowInSeconds": 5,
+            {"State": "Enabled", "BatchSize": 100, "MaximumBatchingWindowInSeconds": 1,
              "FunctionResponseTypes": ["ReportBatchItemFailures"]}]}))
         return 0
 
@@ -240,7 +241,7 @@ def main():
         return 0
 
     if argv[:2] == ["cloudwatch", "describe-alarms"]:
-        names = ["submissions-throttled", "submissions-errors", "submissions-slow",
+        names = ["submissions-throttled", "lambda-errors", "submissions-slow",
                  "auth-throttled", "auth-errors", "grading-errors", "grading-throttled",
                  "dlq-not-empty", "grading-backlog", "api-5xx", "api-4xx", "api-latency"]
         out(json.dumps({"MetricAlarms": [
