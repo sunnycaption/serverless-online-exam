@@ -106,7 +106,7 @@ def test_grading_keeps_up_with_the_submit_route():
     submit = next(entry for entry in template["Resources"]["ApiStage"]["Properties"]["MethodSettings"]
                   if entry["ResourcePath"] == "/~1exams~1{examId}~1submit")
     between_batches = 0.9  # seconds an instance waits for its next batch, queue full
-    paper = {256: 0.093, 1024: 0.03}[memory]  # seconds, measured; 1,024 MB still an estimate
+    paper = {256: 0.093, 1024: 0.022}[memory]  # seconds, measured at 1,000 users
     batch = mapping["BatchSize"]
     instances = template["Parameters"]["GradingReservedConcurrency"]["Default"]
     papers_per_second = instances * batch / (between_batches + batch * paper)

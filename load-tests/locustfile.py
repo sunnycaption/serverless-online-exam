@@ -19,7 +19,7 @@ confuse them:
                       10, of which this function has 5; beyond that Lambda
                       refuses, which is what the Throttles metric counts.
   requests per second throughput. Bounded by Lambda concurrency divided by mean
-                      duration: 5 / 0.078 s is about 64 rps, whatever the
+                      duration: 5 / 0.024 s is about 208 rps, whatever the
                       number of simulated users.
 
 A 429 is a successful measurement, not a test failure. Throttled requests are

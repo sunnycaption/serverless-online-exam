@@ -20,7 +20,7 @@ requests than sitting a paper.
 
 What it cannot do is predict how many 429s API Gateway itself returns. AWS applies
 those limits on a best-effort basis: on 2026-12-23, 20 simultaneous requests passed
-a burst limit of 3.
+a burst limit of 3. It does not know the grading queue either.
 
 Run: python3 load-tests/concurrency_model.py --compare
      python3 load-tests/concurrency_model.py --json prediction.json
@@ -59,8 +59,13 @@ PASS_SECONDS = 5 * sum(WAIT) / 2 + sum(READING) / 2 + sum(SERVICE.values()) + 3 
 LIMITS_1223 = {"start": (25, 3), "submit": (25, 3), "results": (25, 3)}
 LIMITS_NOW = {"start": (40, 5), "submit": (40, 5), "results": (40, 5)}
 
-# API Gateway returned no 429 at all in the 200-user run, so that run is modelled
-# without its limits.
+# Since the second set of runs on 2026-12-23: 1,024 MB, and a refused submit is sent again.
+NOW = dict(tokens=1050, max_attempts=10, slots=5, service_scale=0.31, first_request=0.74,
+           resend_submit=True)
+
+# At 200 users API Gateway returned next to no 429, so these runs are modelled without
+# its limits. evidence/week3/after/run2 is left out: at 1,000 users its grading queue was
+# the bottleneck.
 MEASURED_RUNS = [
     {"name": "2026-12-17, 200 users", "evidence": "evidence/week2/load-u200/u200-", "papers": 250,
      "settings": dict(users=200, spawn_rate=20, tokens=250, max_attempts=1, slots=10)},
@@ -72,6 +77,14 @@ MEASURED_RUNS = [
     {"name": "2026-12-23, 1000 users", "evidence": "evidence/week3/load/u1000-", "papers": 4768,
      "settings": dict(users=1000, spawn_rate=100, tokens=1050, max_attempts=10, slots=10,
                       route_limits=LIMITS_1223)},
+    {"name": "third run, 200 new", "evidence": "evidence/week3/after/u200-cold-", "papers": 1024,
+     "settings": dict(NOW, users=200, spawn_rate=20)},
+    {"name": "third run, 200 warm", "evidence": "evidence/week3/after/u200-warm-", "papers": 1024,
+     "settings": dict(NOW, users=200, spawn_rate=20, warm=True)},
+    {"name": "third run, 500 warm", "evidence": "evidence/week3/after/u500-warm-", "papers": 2558,
+     "settings": dict(NOW, users=500, spawn_rate=50, warm=True, route_limits=LIMITS_NOW)},
+    {"name": "third run, 1000 warm", "evidence": "evidence/week3/after/u1000-warm-", "papers": 4917,
+     "settings": dict(NOW, users=1000, spawn_rate=100, warm=True, route_limits=LIMITS_NOW)},
 ]
 
 

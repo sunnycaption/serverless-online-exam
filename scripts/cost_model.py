@@ -70,23 +70,17 @@ ATTEMPT = {
     # API Gateway requests: /auth/login, /start, /submit, 3 x /results.
     "apigw_requests": 6,
     # Lambda invocations: the six above, plus a share of one grading
-    # invocation. The event source mapping uses BatchSize 10, so ten
-    # submissions share one worker invocation.
-    "lambda_invocations": 6 + 0.1,
-    # GB-seconds: memory x mean duration, both as measured on 2026-12-23
-    # (evidence/week3/load). Auth and submissions have more memory since then.
-    #   login   512 MB x 0.388 s
-    #   start   256 MB x 0.106 s
-    #   submit  256 MB x 0.086 s
-    #   results 256 MB x 0.031 s x 3
-    #   grading 256 MB x 0.937 s x 0.1  (one batch of 10)
-    "lambda_gb_seconds": (
-        (512 / 1024) * 0.388
-        + (256 / 1024) * 0.106
-        + (256 / 1024) * 0.086
-        + (256 / 1024) * 0.031 * 3
-        + (256 / 1024) * 0.937 * 0.1
-    ),
+    # invocation. In the last load tests of 2026-12-23 one invocation graded
+    # 6.2 papers on average (9,525 papers, evidence/week3/after).
+    "lambda_invocations": 6 + 1 / 6.2,
+    # GB-seconds: memory x mean duration, measured in the same load tests. The
+    # routes: 21-time-per-route.txt plus 2 ms that Lambda bills on top.
+    #   login   1,769 MB x 0.135 s  (16-start-up.txt)
+    #   start   1,024 MB x 0.028 s
+    #   submit  1,024 MB x 0.029 s
+    #   results 1,024 MB x 0.012 s x 3
+    #   grading 1,024 MB x 0.022 s  (per paper)
+    "lambda_gb_seconds": (1769 / 1024) * 0.135 + 0.028 + 0.029 + 0.012 * 3 + 0.022,
     # DynamoDB read request units.
     #   auth_guard GetItem on every authenticated request      5
     #   login: email guard + user record, strongly consistent  2
@@ -106,7 +100,7 @@ ATTEMPT = {
     #   grading: UpdateItem ~5.5 KB with review + indexes      8
     "ddb_wru": 17,
     # SQS: 1 SendMessage, plus a tenth of a ReceiveMessage and of a
-    # DeleteMessageBatch, because both batch ten messages.
+    # DeleteMessageBatch, because both carry ten messages at most.
     "sqs_requests": 1.2,
     # CloudWatch Logs: application JSON lines plus Lambda's own
     # START/END/REPORT lines, about 5 KB per attempt.
