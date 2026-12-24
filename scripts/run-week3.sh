@@ -229,6 +229,7 @@ billing() {
     --metrics UnblendedCost --filter "${usage}" --group-by Type=DIMENSION,Key=SERVICE \
     --query 'ResultsByTime[].Groups[].[Keys[0],Metrics.UnblendedCost.Amount]' --output text
 }
+step_billing() { run 19-billing billing; }
 step_wrapup() {
   local bad=0
   run 12-cloudwatch cloudwatch_again || bad=1
@@ -238,7 +239,7 @@ step_wrapup() {
   run 16-start-up start_up || bad=1
   run 17-alarms alarms || bad=1
   run 18-queues queues || bad=1
-  run 19-billing billing || bad=1
+  step_billing || bad=1
   step_routes || bad=1
   return "${bad}"
 }
