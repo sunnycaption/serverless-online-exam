@@ -1,0 +1,182 @@
+Section 8 of docs/bao-cao-tuan-3.md, run in the terminal of the Learner Lab from a fresh clone, with AWS credentials switched off
+UTC time : 2026-12-24 03:04:53Z
+Commit   : c42fc3e
+
+$ python3 --version
+Python 3.7.5
+[exit 0]
+
+$ python3 load-tests/analyze_results.py evidence/week3/after
+====================================================================================================
+ Load test results from evidence/week3/after
+====================================================================================================
+  users      requests   req/s      peak r/s   429s       throttle%  p50ms      p95ms      p99ms      fail%      
+  ------------------------------------------------------------------------------------------------
+  200 cold   3321       11.09      21.1       142        4.28       110        200        230        0.0        
+  200 warm   3287       10.97      21.11      135        4.11       110        210        240        0.0        
+  500 warm   8347       27.84      54.7       474        5.68       110        210        240        0.0        
+  1000 warm  17088      56.99      105.1      1577       9.23       100        220        310        0.0        
+
+Client against AWS. Every request Lambda refused must show up at the client,
+as a 500 or as a 429 SERVER_BUSY. API Gateway counts it as 5XX in both cases:
+  users           HTTP 500        429, full       429, route      Lambda refused  API 5XX         agree           
+  200 cold        0               142             0               142             142             yes             
+  200 warm        0               135             0               135             135             yes             
+  500 warm        0               347             127             347             347             yes             
+  1000 warm       0               521             1056            534             534             NO              
+    13 more at AWS. In the minute the run ended (18:18) Lambda refused 16.
+
+Per-endpoint detail:
+
+  200 users (u200-cold-20261223T174900Z)
+    GET /results/{id}               1007 req    3.36 r/s  p50    93 ms  p95   110 ms
+    POST /exams/{id}/start          1290 req    4.31 r/s  p50   110 ms  p95   220 ms
+    POST /exams/{id}/submit         1024 req    3.42 r/s  p50   110 ms  p95   130 ms
+
+  200 users (u200-warm-20261223T175700Z)
+    GET /results/{id}                998 req    3.33 r/s  p50    93 ms  p95   110 ms
+    POST /exams/{id}/start          1265 req    4.22 r/s  p50   110 ms  p95   220 ms
+    POST /exams/{id}/submit         1024 req    3.42 r/s  p50   110 ms  p95   130 ms
+
+  500 users (u500-warm-20261223T180500Z)
+    GET /results/{id}               2500 req    8.34 r/s  p50    93 ms  p95   110 ms
+    POST /exams/{id}/start          3277 req   10.93 r/s  p50   110 ms  p95   230 ms
+    POST /exams/{id}/submit         2570 req    8.57 r/s  p50   110 ms  p95   130 ms
+
+  1000 users (u1000-warm-20261223T181300Z)
+    GET /results/{id}               4861 req   16.21 r/s  p50    92 ms  p95   110 ms
+    POST /exams/{id}/start          7004 req   23.36 r/s  p50   110 ms  p95   270 ms
+    POST /exams/{id}/submit         5223 req   17.42 r/s  p50   110 ms  p95   130 ms
+
+Against the prediction written before the run (predicted / measured):
+  users          requests             429, route limit     429, Lambda full
+  200 cold         3336 / 3321           150 / 0                0 / 142
+  200 warm         3375 / 3287           150 / 0                1 / 135
+  500 warm         8385 / 8347           484 / 127              3 / 347
+  1000 warm       17277 / 17088         1636 / 1056            81 / 521
+
+Remember to attach, for each run: the Locust HTML report, the CloudWatch
+dashboard screenshot showing Throttles and ConcurrentExecutions, and the
+queue's ApproximateAgeOfOldestMessage chart.
+[exit 0]
+
+$ python3 load-tests/analyze_results.py evidence/week3/load
+====================================================================================================
+ Load test results from evidence/week3/load
+====================================================================================================
+  users      requests   req/s      peak r/s   429s       throttle%  p50ms      p95ms      p99ms      fail%      
+  ------------------------------------------------------------------------------------------------
+  200        3330       11.13      22.2       0          0.0        160        210        300        4.14       
+  500        8383       27.97      55.0       367        4.38       160        210        290        1.74       
+  1000       17183      57.33      109.9      1882       10.95      160        230        310        1.87       
+
+Client against AWS. Every request Lambda refused must show up at the client,
+as a 500 or as a 429 SERVER_BUSY. API Gateway counts it as 5XX in both cases:
+  users           HTTP 500        429, full       429, route      Lambda refused  API 5XX         agree           
+  200             138             0               0               138             138             yes             
+  500             146             0               367             146             146             yes             
+  1000            322             0               1882            322             322             yes             
+
+Per-endpoint detail:
+
+  200 users (u200-20261223T123615Z)
+    GET /results/{id}               1056 req    3.53 r/s  p50   100 ms  p95   130 ms
+    POST /exams/{id}/start          1261 req    4.21 r/s  p50   180 ms  p95   280 ms
+    POST /exams/{id}/submit         1013 req    3.39 r/s  p50   160 ms  p95   190 ms
+
+  500 users (u500-20261223T124325Z)
+    GET /results/{id}               2514 req    8.39 r/s  p50   100 ms  p95   130 ms
+    POST /exams/{id}/start          3312 req   11.05 r/s  p50   180 ms  p95   230 ms
+    POST /exams/{id}/submit         2557 req    8.53 r/s  p50   160 ms  p95   190 ms
+
+  1000 users (u1000-20261223T125036Z)
+    GET /results/{id}               4599 req   15.34 r/s  p50   110 ms  p95   130 ms
+    POST /exams/{id}/start          7567 req   25.25 r/s  p50   170 ms  p95   260 ms
+    POST /exams/{id}/submit         5017 req   16.74 r/s  p50   160 ms  p95   190 ms
+
+Remember to attach, for each run: the Locust HTML report, the CloudWatch
+dashboard screenshot showing Throttles and ConcurrentExecutions, and the
+queue's ApproximateAgeOfOldestMessage chart.
+[exit 0]
+
+$ python3 load-tests/concurrency_model.py --compare
+run                      requests             papers             p50 / p95 ms     refused by Lambda
+2026-12-17, 200 users      5220 / 5249   -0.6%    250 / 250       178/208 - 120/200    142 / 126
+2026-12-23, 200 users      3320 / 3330   -0.3%   1031 / 1013      160/202 - 160/210    142 / 138
+2026-12-23, 500 users      8551 / 8383   +2.0%   2503 / 2557      159/201 - 160/210      6 / 146
+2026-12-23, 1000 users    17963 / 17183  +4.5%   4462 / 4768      156/201 - 160/230     12 / 322
+third run, 200 new         3336 / 3321   +0.5%   1033 / 1024      101/201 - 110/200    150 / 142
+third run, 200 warm        3375 / 3287   +2.7%   1047 / 1024      101/201 - 110/210    151 / 135
+third run, 500 warm        8385 / 8347   +0.5%   2558 / 2558      101/201 - 110/210      3 / 347
+third run, 1000 warm      17277 / 17088  +1.1%   4898 / 4917      100/201 - 100/220     81 / 521
+
+Each pair is model / measured. The last column fits only where API Gateway let
+everything through: the model enforces its limits exactly, AWS does not.
+[exit 0]
+
+$ python3 scripts/measured_cost.py evidence/week3/after
+users      papers   API Gateway  Lambda       DynamoDB     SQS          total      per paper
+200 cold   1024     $0.01163     $0.00236     $0.01160     $0.00049     $0.0261    $0.000025
+200 warm   1024     $0.01151     $0.00229     $0.01156     $0.00049     $0.0258    $0.000025
+500 warm   2559     $0.02923     $0.00578     $0.02887     $0.00123     $0.0651    $0.000025
+1000 warm  4918     $0.05987     $0.01075     $0.05558     $0.00236     $0.1286    $0.000026
+all        9525     total $0.2456, $0.000026 per paper
+
+At that cost per paper (request charges only; 12 alarms and the dashboard add $4.20 a month):
+     1000 papers  $0.03
+    10000 papers  $0.26
+   100000 papers  $2.58
+[exit 0]
+
+The other three in a virtual environment: python3.11 -m venv ../t8v, then pip install -r requirements-dev.txt
+
+$ ../t8v/bin/python --version
+Python 3.11.9
+[exit 0]
+
+$ ../t8v/bin/python infra/validate_template.py
+========================================================================
+CloudFormation template validation: infra/template-week1.yaml
+========================================================================
+  note    parsed 41 resources, 23 parameters, 15 outputs
+  note    visibility timeout 180s is 6x the worker timeout 30s
+  note    cross-checked 12 API routes against the handlers
+
+All checks passed.
+[exit 0]
+
+$ ../t8v/bin/python infra/mutation_test.py
+========================================================================
+Mutation test: infra/validate_template.py
+UTC time : 2026-12-24 03:04:55Z
+Commit   : c42fc3e
+========================================================================
+baseline (template goc): PASS
+[CAUGHT] 1. vuot gioi han concurrency (MaxValue 10 -> 50)
+         PROBLEM parameter SubmissionsReservedConcurrency has MaxValue 50, above the limit of 10
+[CAUGHT] 2. doi ten route /exams/{examId}/start -> /begin
+         PROBLEM the API exposes POST /exams/{examId}/begin but no handler registers it; it would return 404
+[CAUGHT] 3. thieu AttributeDefinition submittedAt cua bang submissions
+         PROBLEM table SubmissionsTable uses key attribute(s) submittedAt that are not in AttributeDefinitions
+[CAUGHT] 4. thieu bien moi truong GRADING_QUEUE_URL
+         PROBLEM function SubmissionsFunction reads config.grading_queue_url but GRADING_QUEUE_URL is not in its environment
+[CAUGHT] 5. them mot IAM role
+         PROBLEM resource ExtraRole is of type AWS::IAM::Role; the Learner Lab forbids creating IAM identities
+[CAUGHT] 6. dung YAML anchor
+         PROBLEM line 405 declares a YAML anchor or alias, which CloudFormation rejects
+[CAUGHT] 7. integration GET /exams khai httpMethod GET thay vi POST
+         PROBLEM GET /exams: Lambda proxy integration httpMethod is 'GET' but must be POST (Lambda is invoked through the POST-only Invoke API)
+[CAUGHT] 8. tong concurrency cua 5 function vuot 10 (grading 2 -> 3)
+         PROBLEM reserved concurrency adds up to 11 across all functions, above the limit of 10
+
+Result: 8/8 caught, baseline PASS
+[exit 0]
+
+$ ../t8v/bin/python -m pytest tests/unit -q
+........................................................................ [ 21%]
+........................................................................ [ 42%]
+........................................................................ [ 63%]
+........................................................................ [ 84%]
+....................................................                     [100%]
+340 passed in 31.97s
+[exit 0]

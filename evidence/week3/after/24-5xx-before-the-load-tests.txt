@@ -1,0 +1,24 @@
+========================================================================
+ 24-5xx-before-the-load-tests
+ Account ID : 471211072836
+ Region     : us-east-1
+ Stack      : serverless-online-exam-dev
+ UTC time   : 2026-12-24 03:16:05Z
+ Commit     : 5465937
+========================================================================
+The dashboard shows 5XX at API Gateway before the load tests of the third run. Which function refused?
+17:39 is the burst step, 17:40 to 17:48 creates the 1,050 accounts at 4 in parallel (07-seed-users.txt, failed=0).
+minute                        API 5XX  auth Throttles  submissions Throttles
+2026-12-23T17:38:00+00:00           0               0                      0
+2026-12-23T17:39:00+00:00         110               0                    110
+2026-12-23T17:40:00+00:00         168             205                     17
+2026-12-23T17:41:00+00:00         417             424                      0
+2026-12-23T17:42:00+00:00         442             433                      0
+2026-12-23T17:43:00+00:00         417             420                      0
+2026-12-23T17:44:00+00:00         420             430                      0
+2026-12-23T17:45:00+00:00         420             415                      0
+2026-12-23T17:46:00+00:00         422             427                      0
+2026-12-23T17:47:00+00:00         423             419                      0
+2026-12-23T17:48:00+00:00         162             101                      0
+sum                              3401            3274                    127   3274 + 127 = 3401
+exit status: 0

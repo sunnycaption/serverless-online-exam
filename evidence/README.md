@@ -9,16 +9,17 @@ while a lab session runs, so the raw data is kept here.
 These commands need only Python and the files in this repository:
 
 ```bash
-python load-tests/analyze_results.py evidence/week3/load   # requests, latency, errors; client against CloudWatch
-python scripts/measured_cost.py evidence/week3/load        # cost from the CloudWatch counts
-python load-tests/concurrency_model.py --compare           # capacity model against the four measured runs
+python load-tests/analyze_results.py evidence/week3/after  # requests, latency, errors; client against CloudWatch
+python scripts/measured_cost.py evidence/week3/after       # cost from the CloudWatch counts
+python load-tests/concurrency_model.py --compare           # capacity model against the measured runs
 python infra/validate_template.py                          # 12 rules over the template
 python infra/mutation_test.py                              # 8 deliberate errors, all must be caught
 ```
 
 `*_stats.csv` is Locust's own summary, seen from the client. `*-cloudwatch.json` holds
 what AWS counted in the same window. The two are independent, which is what makes the
-comparison worth something.
+comparison worth something. The first two commands take any folder with these files:
+`evidence/week3/load`, `after/run2` and `after` are the three sets of week 3.
 
 ## Week 1 (`week1/`, offline)
 
@@ -74,15 +75,46 @@ B/B2: deployed anyway (validator skipped in the lab copy only), the routes
 return 500 and verify.sh fails 2 checks. C: back to POST, deploy.sh and
 verify.sh 14/14, stack outputs.
 
-## Week 3 (`week3/`, Learner Lab, 2026-12-23)
+## Week 3 (`week3/`, Learner Lab, 2026-12-23 and 24)
 
-- `01`-`12`: the runs the report uses, each with account, region, UTC time and commit.
+Three sets of load tests ran on 23 December. The last one, in `after/`, has the main figures of
+the report.
+
+- `01`-`12`: the steps of the first set, each with account, region, UTC time and commit.
 - `load/`: per load level (u200, u500, u1000) the Locust `_stats.csv`, `_failures.csv`,
   `_stats_history.csv`, HTML report, and `-cloudwatch.json` for the same window (UTC).
   The u200 window also contains the last registrations of the seeding step, so its
   API Gateway request count is higher than Locust's; Lambda figures are not affected.
+- `after/`: the third set, from 17:35 UTC, commit 363e852, with every fix except the one to
+  the alarms (next item). One file per step
+  of `scripts/run-week3.sh`, and per load level the same files as in `load/`.
+  `model-prediction.json` was committed before the run. `20-new-connection.txt` (17:15 UTC)
+  measures what opening a connection costs. The `ValidationError` in `01-deploy.txt` is AWS
+  refusing to check a template of more than 51,200 bytes. The deployment itself went through
+  S3 and succeeded, and `deploy.sh` no longer asks for that check.
+- `after/alarm-fix/`: the alarm `lambda-errors` missed the crash test of 17:39 UTC
+  (`after/04-crashed-function.txt`; `after/17-alarms.txt` has no entry for it). This folder
+  holds the deployment of the fix, commit 6b8f403, on 24 December from AWS CloudShell, and
+  the crash test repeated with it: the alarm fired after 55 s and SNS took the message. The
+  commit changes only the alarms and the lab script, so the load tests still describe the
+  system.
+- `after/06-expired-token.txt`, `19-billing.txt`, `21-time-per-route.txt`,
+  `22-slow-grading.txt`, `24-5xx-before-the-load-tests.txt` and
+  `alarm-fix/05-alarm-history.txt` were written later on 24 December, so their headers name
+  a later commit than the load tests. File 24 explains the 5XX that the dashboard
+  (`after/screenshots/07-dashboard.png`, e-mail address covered) shows while the accounts
+  are created.
+- `after/23-recheck-on-lab.txt`: the commands of the report's section 8, run on 24 December
+  in the Learner Lab terminal from a fresh clone and without AWS credentials.
+- `after/run2/`: the second set, 16:41 to 17:25 UTC, commit afba5e6. No client received a 500,
+  but at 1,000 users the grading queue grew to 45 s. Its 500-user window also contains the 30
+  requests of `20-new-connection.txt`. These files were written in the folder above, so the
+  paths printed inside them lack `run2/`.
+- `after/wrong-response-type/`: the first attempt at the fix, 16:21 UTC. A full Lambda was
+  still answered with 500, because the gateway response had the wrong type; the replies in
+  `04-burst.txt` name the right one. The header of `04-crashed-function.txt` in this folder
+  says afba5e6, but the deployed stack was still d803e5a.
 - `before-trigger-fix/`: the grading trigger was Disabled; verify.sh printed [FAIL]
   but counted 0 failures. A test account's token is redacted in the traceback.
 - `discarded/`: earlier attempts (rejected route path, stage limit not applied, and a
   sweep stopped because its students would have run out of attempts).
-- Re-check the cost without AWS: `python scripts/measured_cost.py evidence/week3/load`
