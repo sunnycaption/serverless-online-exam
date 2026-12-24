@@ -102,7 +102,7 @@ the report.
   `22-slow-grading.txt`, `24-5xx-before-the-load-tests.txt` and
   `alarm-fix/05-alarm-history.txt` were written later on 24 December, so their headers name
   a later commit than the load tests. File 24 explains the 5XX that the dashboard
-  (`after/screenshots/07-dashboard.png`, e-mail address covered) shows while the accounts
+  (`after/screenshots/07-dashboard.png`) shows while the accounts
   are created.
 - `after/23-recheck-on-lab.txt`: the commands of the report's section 8, run on 24 December
   in the Learner Lab terminal from a fresh clone and without AWS credentials.

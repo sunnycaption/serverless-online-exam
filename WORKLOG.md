@@ -12,8 +12,8 @@ The assignment requires a weekly worklog recording each student's role and hours
 
 **Two rules observed in this file:**
 
-1. **Hours are the student's own figures.** Weeks 1 and 2 are copied from the
-   submitted weekly reports. A blank cell has not been filled in yet; it is never
+1. **Hours are the student's own figures.** Weeks 1 to 3 are copied from the
+   weekly reports. A blank cell has not been filled in yet; it is never
    an estimate by the AI. The table of the AI session carries no hours.
 2. **AI-assisted work is labelled**, as the assignment requires. The full
    declaration is in `docs/ai-assistance.md`.
@@ -89,20 +89,18 @@ Hours as in the submitted week 2 report. AI-assisted; who did what is in
 
 ## Week 3 — integration, security, monitoring, automation
 
+Hours as in the week 3 report. AI-assisted; who did what is in
+`docs/ai-assistance.md` section 3.
+
 | Date | Task | Hours | Status | Evidence |
 |---|---|---|---|---|
-| 2026-12-23 | Route limits, 429 test rewritten to send in parallel | | VERIFIED | commits `4088c13`, `566e0d3` |
-| 2026-12-23 | Deploy; fix the disabled grading trigger and the checks `verify.sh` did not count | | VERIFIED | commit `68072de`, `evidence/week3/02-verify.txt` |
-| 2026-12-23 | Load tests with 200, 500 and 1,000 users, CloudWatch data | | VERIFIED | `evidence/week3/load/` |
-| 2026-12-23 | SNS e-mail, test alarm, measured cost, Cost Explorer | | VERIFIED | commits `c61b632`, `f2ca87d` |
-| 2026-12-23 | Check the raw data again; design of the fix | | VERIFIED | commit `51191d1` |
-| 2026-12-23 | 429 when Lambda is full, 10 instances in total, faster start | | VERIFIED | commits `b52f6b7`, `71250d9`, `29e6658`, `afba5e6` |
-| 2026-12-23 | Correct the load tools and the capacity model | | VERIFIED | commits `2ae824b`, `65ec12f`, `4196c9c` |
-| 2026-12-23 | Second set of load tests: grading too slow at 1,000 users | | VERIFIED | `evidence/week3/after/run2/` |
-| 2026-12-23 | Faster grading, higher route limits; third set of load tests | | VERIFIED | commits `dac74a6`, `d7ffc9c`, `evidence/week3/after/` |
-| 2026-12-24 | An alarm had missed a crash: longer window, tested again | | VERIFIED | commit `6b8f403`, `evidence/week3/after/alarm-fix/` |
-| 2026-12-24 | Weekly report | | COMPLETED | `docs/bao-cao-tuan-3.md` |
-| | **Week 3 total** | | | |
+| 2026-12-23 | Route limits; 429 test rewritten to send in parallel | 1.5 | VERIFIED | commits `4088c13`, `566e0d3` |
+| 2026-12-23 | Deploy to the Learner Lab, test, fix the disabled grading trigger and the checks `verify.sh` did not count | 2.0 | VERIFIED | commit `68072de`, `evidence/week3/02-verify.txt` |
+| 2026-12-23 | Three sets of load tests with 200, 500 and 1,000 users; CloudWatch data, measured cost, Cost Explorer | 2.5 | VERIFIED | `evidence/week3/load/`, `evidence/week3/after/run2/`, `evidence/week3/after/`, commit `f2ca87d` |
+| 2026-12-23, 24 | SNS e-mail and test alarm; an alarm had missed a crash: longer window, tested again | 0.5 | VERIFIED | commits `c61b632`, `6b8f403`, `evidence/week3/after/alarm-fix/` |
+| 2026-12-23 | Check the raw data again; 429 when Lambda is full, 10 instances in total, faster start and grading; correct the load tools and the capacity model | 2.0 | VERIFIED | commits `b52f6b7`, `71250d9`, `29e6658`, `afba5e6`, `dac74a6`, `d7ffc9c`, `2ae824b`, `65ec12f`, `4196c9c` |
+| 2026-12-24 | Evidence and weekly report | 1.5 | COMPLETED | `docs/bao-cao-tuan-3.md` |
+| | **Week 3 total** | **10.0** | | |
 
 ## Week 4 — overall testing, cost optimisation, cleanup, report, demo
 
@@ -122,6 +120,6 @@ maximum).
 |---|---|---|
 | 1 | 8 | 8 |
 | 2 | 11 | 8 |
-| 3 | | 8 |
+| 3 | 10 | 8 |
 | 4 | | 8 |
 | **Total** | | **32** |

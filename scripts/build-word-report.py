@@ -86,8 +86,8 @@ def build(source, out):
         bullet = re.match(r"( *)- (.+)", line)
         if image:
             picture = doc.add_picture(str(source.parent / image.group(2)), width=Cm(17))
-            if picture.height > Cm(14):  # phone screenshots: keep them on one page
-                picture.width, picture.height = int(picture.width * Cm(14) / picture.height), Cm(14)
+            if picture.height > Cm(11):  # phone screenshots: two to a page
+                picture.width, picture.height = int(picture.width * Cm(11) / picture.height), Cm(11)
             doc.paragraphs[-1].alignment = WD_ALIGN_PARAGRAPH.CENTER
             doc.paragraphs[-1].paragraph_format.keep_with_next = True
             caption = doc.add_paragraph()
@@ -102,7 +102,9 @@ def build(source, out):
             p.paragraph_format.space_after = Pt(5)
             inline(p, line.strip())
         elif line.strip():
-            inline(doc.add_paragraph(), line)
+            p = doc.add_paragraph()
+            p.paragraph_format.keep_with_next = line.endswith(":")  # stays with the list or code it announces
+            inline(p, line)
     # Without this Word shows python-docx as the author and 2013 as the date.
     info = doc.core_properties
     info.title, info.author = doc.paragraphs[0].text, "Lê Thị Thanh Thúy"

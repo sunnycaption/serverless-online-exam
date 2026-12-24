@@ -165,7 +165,7 @@ docker compose run --rm validate
 | us-east-1 / us-west-2 only | `deploy.sh` refuses any other region | `evidence/week3/after/01-deploy.txt` |
 | LabRole, no IAM users or roles | validator rejects any IAM resource | `python3 infra/validate_template.py` |
 | `Project` / `Owner` tags | validator requires both on every taggable resource | `python3 infra/validate_template.py` |
-| Weekly worklog with hours | `WORKLOG.md` | week 3 hours still to be filled in by the student |
+| Weekly worklog with hours | `WORKLOG.md` | weeks 1 to 3 filled in |
 | Architecture diagram | `docs/diagrams/architecture.{svg,png,pdf}` | |
 | Declare AI-assisted parts | `docs/ai-assistance.md` | |
 

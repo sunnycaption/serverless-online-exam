@@ -62,7 +62,7 @@ The bugs found while running on AWS are in section 2 of each weekly report.
 ## Do not do these
 
 * Do not mark anything VERIFIED without a result to show for it.
-* Do not commit `.env`, `load-tests/tokens.json`, an e-mail address or any AWS
+* Do not commit `.env`, `load-tests/tokens.json`, a private e-mail address or any AWS
   credential.
 * Do not add an IAM resource to the template; the lab will refuse it and the
   validator will reject it first.
