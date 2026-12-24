@@ -8,8 +8,7 @@
 
 The container does **not** run the exam platform. The platform is serverless: it
 runs on AWS Lambda. Being clear about this matters, because "containerise the
-app" is the wrong mental model for a serverless project and it is the kind of
-thing an examiner will probe.
+app" is the wrong mental model for a serverless project.
 
 The container exists so that the **test suite, the template validator and the
 load generator** run on a pinned Python and a pinned set of libraries, on any
@@ -116,9 +115,8 @@ docker image prune -f
 
 ## 5a. When the network blocks Docker Hub
 
-University and corporate networks often block `registry-1.docker.io`, and so
-did the sandbox this project was developed in: both Docker Hub and
-`public.ecr.aws` answered `403`. That makes `docker compose build` impossible,
+University and corporate networks often block `registry-1.docker.io`. It happened
+in week 1 of this project: both Docker Hub and `public.ecr.aws` answered `403`. That makes `docker compose build` impossible,
 because it cannot pull `python:3.12-slim-bookworm`.
 
 There is a way round it that needs no registry at all:

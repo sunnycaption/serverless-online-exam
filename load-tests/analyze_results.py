@@ -215,9 +215,6 @@ def main():
                     run["name"], row["requests"], run["requests"], row["routeLimited"],
                     run["throttled"] - run["lambdaFull"], row["refused"], run["lambdaFull"]))
 
-    print("\nRemember to attach, for each run: the Locust HTML report, the CloudWatch")
-    print("dashboard screenshot showing Throttles and ConcurrentExecutions, and the")
-    print("queue's ApproximateAgeOfOldestMessage chart.")
     return 0
 
 

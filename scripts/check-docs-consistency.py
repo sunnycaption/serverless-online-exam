@@ -9,8 +9,8 @@ tín ngay.
 
 Script này đọc số liệu THẬT từ kho (đếm test bằng pytest, đếm dòng bằng wc,
 đếm resource bằng chính bộ validate template) rồi đối chiếu với những con số
-được khẳng định trong các tệp .md. Chỉ quét tài liệu sống: báo cáo tuần, nhật ký
-và bản bàn giao ghi lại con số của ngày viết, nên không được sửa theo hiện tại.
+được khẳng định trong các tệp .md. Chỉ quét tài liệu sống: báo cáo tuần và nhật ký
+ghi lại con số của ngày viết, nên không được sửa theo hiện tại.
 
 Chạy:  python3 scripts/check-docs-consistency.py
 Mã thoát 0 nếu khớp, 1 nếu có sai lệch.
@@ -22,7 +22,7 @@ import sys
 
 sys.stdout.reconfigure(encoding="utf-8")  # cửa sổ lệnh Windows mặc định không in được tiếng Việt
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-RECORDS = ("week1-report.md", "bao-cao-tuan-")
+RECORDS = "bao-cao-tuan-"
 problems = []
 notes = []
 

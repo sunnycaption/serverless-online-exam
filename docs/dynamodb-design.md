@@ -42,8 +42,7 @@ Against that, four tables give:
 * independent TTL. Only `submissions` expires, and TTL is a table-level setting;
 * far simpler `ProjectionExpression` work, which is what keeps the answer key
   out of the student-facing code path;
-* a model that can be explained attribute by attribute in a viva, which carries
-  real weight for a graded project.
+* a model that can be explained attribute by attribute.
 
 The honest cost: adding a cross-entity access pattern later would mean either a
 new index or a second round trip. Given the scope is fixed at four weeks, that

@@ -165,7 +165,7 @@ STOKEN="$(curl -s -X POST "$API_BASE_URL/auth/login" -H 'Content-Type: applicati
 curl -s -X POST "$API_BASE_URL/exams/$EXAM/start" -H "Authorization: Bearer $STOKEN" | python3 -m json.tool
 ```
 
-Three things worth showing in the demo video:
+Three more checks:
 
 ```bash
 # 1. The answer key is never served to a student

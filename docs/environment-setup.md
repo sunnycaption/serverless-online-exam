@@ -160,17 +160,10 @@ aws sts get-caller-identity
 ## 7. Repository and Git
 
 ```bash
-git clone <your-repository-url> serverless-online-exam
+git clone https://github.com/sunnycaption/serverless-online-exam
 cd serverless-online-exam
 git status
 git log --oneline -5
-```
-
-Before the first commit, set your identity:
-
-```bash
-git config user.name "Le Thi Thanh Thuy"
-git config user.email "<your-github-email>"
 ```
 
 Check nothing secret is staged:

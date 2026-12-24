@@ -80,19 +80,7 @@ Hai lần đo tải đầu bị loại nhưng vẫn giữ log trong `evidence/we
 
 ---
 
-## 5. SỐ GIỜ LÀM VIỆC TUẦN 2
-
-Tổng cộng **[ĐIỀN] giờ**, phân bổ như sau:
-
-1. Rà soát nhận xét tuần 1, thử nghiệm httpMethod GET/POST: **[ĐIỀN] giờ**
-2. Viết quy tắc 12, mutation runner và test: **[ĐIỀN] giờ**
-3. Viết script chạy tuần 2, triển khai và kiểm thử trên Learner Lab: **[ĐIỀN] giờ**
-4. Đo tải 200 user, sửa lỗi bộ đo tải, đọc số liệu CloudWatch: **[ĐIỀN] giờ**
-5. Chụp minh chứng và viết báo cáo tuần: **[ĐIỀN] giờ**
-
----
-
-## 6. KHAI BÁO SỬ DỤNG AI
+## 5. KHAI BÁO SỬ DỤNG AI
 
 **Có sử dụng AI.** Công cụ: Claude (Anthropic).
 
@@ -102,7 +90,7 @@ Tổng cộng **[ĐIỀN] giờ**, phân bổ như sau:
 
 ---
 
-## 7. KẾ HOẠCH TUẦN 3
+## 6. KẾ HOẠCH TUẦN 3
 
 1. Đo tải ở mức 500 và 1.000 người dùng, đối chiếu với mô hình Erlang-B của tuần 1.
 2. Đặt throttle của route thấp hơn trần Lambda để API trả 429 thay vì 500; viết lại test 429 gửi song song; cập nhật mô hình theo `maxAttempts`.
@@ -111,7 +99,7 @@ Tổng cộng **[ĐIỀN] giờ**, phân bổ như sau:
 
 ---
 
-## 8. CÁCH KIỂM CHỨNG LẠI
+## 7. CÁCH KIỂM CHỨNG LẠI
 
 ```
 python infra/validate_template.py          # 12 quy tắc, All checks passed

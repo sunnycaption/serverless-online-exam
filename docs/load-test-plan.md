@@ -141,7 +141,7 @@ USERS=300 SPAWN_RATE=30 RUN_TIME=5m bash load-tests/run-load-test.sh
 ```
 
 **Cost:** $0.22 to $0.26 for each sweep on 2026-12-23 (`docs/cost-estimation.md`
-section 5). Agree this before running it.
+section 5).
 
 ### Step 3 — collect both sides of the story
 
@@ -182,13 +182,13 @@ Throttles / (Invocations + Throttles)
 
 ## 6. Evidence to capture per run
 
-- [ ] Locust HTML report (`load-tests/results/u<N>-*.html`)
-- [ ] CloudWatch dashboard screenshot showing `Throttles` and `ConcurrentExecutions`, with Account ID, region and time visible
-- [ ] Queue `ApproximateAgeOfOldestMessage` chart
-- [ ] Alarm state history showing `submissions-throttled` moving to ALARM
-- [ ] The SNS alert email received during the run
-- [ ] `analyze_results.py` output
-- [ ] `fetch_cloudwatch.py` JSON snapshot
+- Locust HTML report (`load-tests/results/u<N>-*.html`)
+- CloudWatch dashboard screenshot showing `Throttles` and `ConcurrentExecutions`, with Account ID, region and time visible
+- Queue `ApproximateAgeOfOldestMessage` chart
+- Alarm state history showing `submissions-throttled` moving to ALARM
+- The SNS alert email received during the run
+- `analyze_results.py` output
+- `fetch_cloudwatch.py` JSON snapshot
 
 The alarm firing and the email arriving are what demonstrate advanced
 requirement 2, so they belong in the same evidence bundle as the load test.

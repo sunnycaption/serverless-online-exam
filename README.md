@@ -33,7 +33,7 @@ been run, where the output is, and what is still open.
 | [`docs/deployment-guide.md`](docs/deployment-guide.md) | How to deploy, demonstrate, troubleshoot and clean up |
 | [`docs/environment-setup.md`](docs/environment-setup.md) | Tool installation, Learner Lab credentials |
 | [`docs/docker-guide.md`](docs/docker-guide.md) | Container usage, and why not LocalStack |
-| [`docs/ai-assistance.md`](docs/ai-assistance.md) | AI assistance declaration and oral-exam preparation |
+| [`docs/ai-assistance.md`](docs/ai-assistance.md) | AI assistance declaration |
 | `docs/bao-cao-tuan-1.md`, `-2.md`, `-3.md` | Weekly reports (Vietnamese) |
 | [`evidence/README.md`](evidence/README.md) | Which file proves what, and how to re-check the numbers |
 | [`WORKLOG.md`](WORKLOG.md) | Weekly worklog with hours |
@@ -96,7 +96,7 @@ src/            Lambda source. common/ is bundled into every function's zip.
 infra/          template-week1.yaml, deploy.sh, verify.sh, cleanup.sh,
                 package.sh, validate_template.py
 scripts/        set-aws-creds.{sh,ps1}, check-env.sh, run-week2.sh, run-week3.sh,
-                cost_model.py, measured_cost.py, build-word-report.py
+                cost_model.py, measured_cost.py
 tests/          unit/ (offline), integration/ (live API), fakes.py,
                 harness/ (mock AWS CLI)
 load-tests/     locustfile.py, seed_users.py, concurrency_model.py,
@@ -165,7 +165,7 @@ docker compose run --rm validate
 | us-east-1 / us-west-2 only | `deploy.sh` refuses any other region | `evidence/week3/after/01-deploy.txt` |
 | LabRole, no IAM users or roles | validator rejects any IAM resource | `python3 infra/validate_template.py` |
 | `Project` / `Owner` tags | validator requires both on every taggable resource | `python3 infra/validate_template.py` |
-| Weekly worklog with hours | `WORKLOG.md` | weeks 1 to 3 filled in |
+| Weekly worklog with hours | `WORKLOG.md` | weeks 1 to 3 |
 | Architecture diagram | `docs/diagrams/architecture.{svg,png,pdf}` | |
 | Declare AI-assisted parts | `docs/ai-assistance.md` | |
 

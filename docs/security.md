@@ -221,7 +221,7 @@ admin account, the gate plus rotation is a reasonable stopping point.
 * An out-of-range option position resolves to `None`, not `0`, so a crafted
   answer cannot be silently scored as option A.
 
-What this does **not** defend against, and should be said plainly in the viva:
+What this does **not** defend against:
 two students sitting side by side can still read each other's screens, and
 nothing here prevents a student having a second browser or an open textbook.
 Server-side shuffling raises the cost of sharing answers; it is not proctoring.

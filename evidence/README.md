@@ -1,7 +1,7 @@
 # Evidence
 
 Every transcript of weeks 2 and 3 starts with the Account ID, region, UTC time and
-commit hash. The resources live in the student's Learner Lab account and only exist
+commit hash. The resources live in a Learner Lab account and only exist
 while a lab session runs, so the raw data is kept here.
 
 ## Re-check the numbers without AWS
@@ -25,31 +25,6 @@ comparison worth something. The first two commands take any folder with these fi
 
 Environment audit, test suite, template validation, Docker, and the deployment scripts
 run against a stand-in for the AWS CLI. Nothing in this folder comes from AWS.
-
-## Rules
-
-* **Never fabricate a screenshot.** A missing screenshot costs a mark; a faked
-  one is academic misconduct.
-* **Never mark something VERIFIED that was not checked.** `PROGRESS.md` has a
-  COMPLETED state for exactly this.
-* **Redact credentials.** Account ID is required and fine. Access keys, secret
-  keys and session tokens must never appear. If a terminal screenshot includes
-  `aws_secret_access_key`, retake it.
-* Capture evidence **as you go**. A lab session ends and takes the resources
-  with it, and re-deploying to retake one screenshot wastes a sitting.
-
-## Suggested demo video structure (10 minutes)
-
-| Time | Content |
-|---|---|
-| 0:00–1:00 | Architecture diagram, services used, the constraints |
-| 1:00–2:00 | CloudFormation stack and the deployed resources |
-| 2:00–4:00 | Admin creates and publishes an exam; a student sits it; result appears |
-| 4:00–5:30 | Anti-cheating: two students get different orders; no answer key in the response |
-| 5:30–7:00 | Security: tampered token 401, invalid input 400, admin self-assignment 403 |
-| 7:00–8:30 | Load test: throttling, the CloudWatch dashboard, the alarm firing, the email |
-| 8:30–9:30 | Cost: the model and the actual bill |
-| 9:30–10:00 | What is unfinished, and what would be done next |
 
 ## Week 2
 

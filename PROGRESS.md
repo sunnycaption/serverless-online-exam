@@ -58,18 +58,3 @@ The bugs found while running on AWS are in section 2 of each weekly report.
     `/bin` is a symlink to `/usr/bin`, so a `#!/usr/bin/env` shebang failed with
     the opaque `cannot execute: required file not found`. Both paths are now
     populated.
-
-## Do not do these
-
-* Do not mark anything VERIFIED without a result to show for it.
-* Do not commit `.env`, `load-tests/tokens.json`, a private e-mail address or any AWS
-  credential.
-* Do not add an IAM resource to the template; the lab will refuse it and the
-  validator will reject it first.
-* Do not add `LoggingLevel` to the API stage; it needs an account-level IAM role
-  the lab does not permit, and the stack update will fail.
-* Do not raise one function's reserved concurrency without lowering another's:
-  the five values add up to the 10 instances the lab allows, and the validator
-  rejects more.
-* Do not delete the reports bucket without checking whether its CSV files are
-  needed as evidence.

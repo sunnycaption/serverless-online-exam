@@ -4,8 +4,8 @@
 Why this exists: deploy.sh is ~200 lines of bash that orchestrates a dozen AWS
 calls in a specific order, and a single malformed argument (a missing
 --parameter-overrides entry, a quoting mistake, a wrong --query) costs a whole
-Learner Lab session to discover. The AWS egress endpoints are unreachable from
-the development sandbox, so the script could not be run against the real CLI.
+Learner Lab session to discover. In week 1 the AWS endpoints could not be
+reached, so the script could not be run against the real CLI.
 
 This mock answers every call deploy.sh makes with a plausible response and
 records the full argument vector of each one to a JSONL file. The recording is

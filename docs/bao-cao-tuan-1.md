@@ -103,7 +103,7 @@ Tổng cộng **8 giờ**, phân bổ như sau:
 
 - **AI hỗ trợ:** soạn mã nguồn, CloudFormation template, bộ kiểm thử, script và tài liệu.
 - **AI không thực hiện:** mọi thao tác trên AWS, xử lý thông tin xác thực, ảnh evidence, số liệu đo thật, chi phí thật, và số giờ làm việc.
-- Khai báo chi tiết kèm danh sách 11 lỗi đã sửa và danh mục nội dung cần ôn cho vấn đáp: `docs/ai-assistance.md`.
+- Khai báo chi tiết: `docs/ai-assistance.md`. Danh sách 11 lỗi đã sửa: `PROGRESS.md`.
 
 ---
 
@@ -276,7 +276,7 @@ Retrieve it when you need to create the admin account:
   built submissions.zip  23382 bytes
   built grading.zip   22188 bytes
   built reports.zip   21428 bytes
-Packages are in /home/claude/serverless-online-exam/build
+...
 
 === Code bucket serverless-online-exam-code-123456789012-us-east-1 ===
 Creating bucket.

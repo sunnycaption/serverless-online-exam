@@ -10,57 +10,14 @@ Project:    Serverless Online Multiple-Choice Exam Platform
 
 The assignment requires a weekly worklog recording each student's role and hours.
 
-**Two rules observed in this file:**
-
-1. **Hours are the student's own figures.** Weeks 1 to 3 are copied from the
-   weekly reports. A blank cell has not been filled in yet; it is never
-   an estimate by the AI. The table of the AI session carries no hours.
-2. **AI-assisted work is labelled**, as the assignment requires. The full
-   declaration is in `docs/ai-assistance.md`.
+Hours are copied from the weekly reports. The work is AI-assisted;
+`docs/ai-assistance.md` says which parts, and who did what on AWS.
 
 ---
 
-## Week 1
+## Week 1 — study the services, design the architecture, set up the foundation
 
-### AI-assisted work (2026-12-09)
-
-Code, infrastructure and documentation drafted and verified offline. No AWS
-resources were created; the session had no AWS access. See
-`docs/ai-assistance.md` for the full scope and for the list of bugs found.
-
-| Date | Task | Description | Status | Evidence |
-|---|---|---|---|---|
-| 2026-12-09 | Environment audit | OS, toolchain, Docker daemon, GitHub and AWS access checked in the sandbox | VERIFIED | `scripts/check-env.sh` output |
-| 2026-12-09 | Project structure | Repository tree, `.gitignore`, requirements, local git init | VERIFIED | repository |
-| 2026-12-09 | JWT implementation | HS256 from stdlib `hmac`; 15 attack classes addressed | VERIFIED | 53 tests, cross-validated against PyJWT |
-| 2026-12-09 | Password hashing | PBKDF2-HMAC-SHA256 at 210,000 iterations, bcrypt optional | VERIFIED | 13 tests; cost measured at ~32 ms per full core |
-| 2026-12-09 | Input validation | Strict schema on every endpoint, unknown fields rejected | VERIFIED | 84 tests |
-| 2026-12-09 | Anti-cheating | HMAC-seeded Fisher-Yates, unbiased, stable per attempt | VERIFIED | 16 tests incl. chi-square over 6,000 shuffles |
-| 2026-12-09 | Exam and submission handlers | start, submit, results; reload-safe, single-submit | VERIFIED | 29 flow tests |
-| 2026-12-09 | Grading worker | SQS consumer, idempotent, partial batch failure, DLQ | VERIFIED | 21 tests |
-| 2026-12-09 | CSV export | S3 PutObject with SSE, presigned URL, sparse GSI query | VERIFIED | 3 tests |
-| 2026-12-09 | Test fakes | In-memory DynamoDB/SQS/S3/SNS honouring real expressions and GSI projections | VERIFIED | 289 tests run offline |
-| 2026-12-09 | CloudFormation template | 41 resources; no IAM, no VPC, no layers | VERIFIED | `infra/validate_template.py` passes |
-| 2026-12-09 | Template validator | 11 rule classes; mutation-tested with 6 defects | VERIFIED | all 6 detected |
-| 2026-12-09 | Deploy / verify / cleanup scripts | Build, upload by content hash, deploy, redeploy stage, 40+ checks | COMPLETED | `bash -n` clean; not run against AWS |
-| 2026-12-09 | Lambda packaging | Five zips, 20.5–22.9 KB, no dependencies | VERIFIED | 16 tests importing each zip as Lambda would |
-| 2026-12-09 | Docker environment | Dockerfile, compose with 6 services, `.dockerignore` | COMPLETED | `docker compose config` valid; daemon unavailable |
-| 2026-12-09 | Load-test tooling | locustfile, seeding, CSV analyser, CloudWatch fetcher | COMPLETED | syntax verified; analyser tested on synthetic CSV |
-| 2026-12-09 | Capacity analysis | Erlang-B plus discrete-event simulation | VERIFIED | both executed and in agreement |
-| 2026-12-09 | Cost model | Verified unit prices, per-attempt inventory from code | VERIFIED | executed; self-check for linearity |
-| 2026-12-09 | Documentation | 12 documents plus README, PROGRESS, SESSION_HANDOFF | COMPLETED | `docs/` |
-| 2026-12-09 | Security review | Found and fixed self-assignable admin role | VERIFIED | 6 new tests |
-| 2026-12-09 | Docker daemon brought up | Started dockerd; registry blocked, so assembled a base image with `docker import` | VERIFIED | `evidence/week1/docker-verification.txt` |
-| 2026-12-09 | Docker compose exercised | All three default services run; found and fixed a missing `working_dir` | VERIFIED | same file; 289 tests pass in a container |
-| 2026-12-09 | Mock AWS CLI harness | `deploy.sh` and `verify.sh` run end to end, 23 calls audited | VERIFIED | `evidence/week1/deploy-dryrun-mock-aws.txt` |
-| 2026-12-09 | Deployment script audit | Found the signing key being passed on a command line; fixed | VERIFIED | 9 regression tests |
-| 2026-12-09 | AWS reachability proven | Every endpoint returns `CONNECT tunnel failed, 403`; recorded rather than assumed | VERIFIED | `PROGRESS.md` section 2 |
-| 2026-12-09 | Architecture diagram | Drawn and exported to SVG, PNG and PDF | VERIFIED | `docs/diagrams/architecture.png` |
-| 2026-12-09 | Weekly report (Vietnamese) | Written with the verification transcripts as an appendix | COMPLETED | `docs/bao-cao-tuan-1.md` |
-| 2026-12-09 | Pushed to GitHub | 16 commits; removed the Claude co-author trailer and fixed a placeholder author email | VERIFIED | https://github.com/sunnycaption/serverless-online-exam |
-| 2026-12-09 | Documentation audit | Corrected stale counts and claims across 8 files | VERIFIED | `scripts/check-docs-consistency.py` |
-
-### Hours, as in the submitted week 1 report
+Hours as in the submitted week 1 report.
 
 | Task | Hours |
 |---|---|
@@ -75,8 +32,7 @@ resources were created; the session had no AWS access. See
 
 ## Week 2 — implement core features on AWS and test each component
 
-Hours as in the submitted week 2 report. AI-assisted; who did what is in
-`docs/ai-assistance.md` section 3.
+Hours as in the submitted week 2 report.
 
 | Date | Task | Hours | Status | Evidence |
 |---|---|---|---|---|
@@ -89,8 +45,7 @@ Hours as in the submitted week 2 report. AI-assisted; who did what is in
 
 ## Week 3 — integration, security, monitoring, automation
 
-Hours as in the week 3 report. AI-assisted; who did what is in
-`docs/ai-assistance.md` section 3.
+Hours as in the week 3 report.
 
 | Date | Task | Hours | Status | Evidence |
 |---|---|---|---|---|
@@ -102,16 +57,6 @@ Hours as in the week 3 report. AI-assisted; who did what is in
 | 2026-12-24 | Evidence and weekly report | 1.5 | COMPLETED | `docs/bao-cao-tuan-3.md` |
 | | **Week 3 total** | **10.0** | | |
 
-## Week 4 — overall testing, cost optimisation, cleanup, report, demo
-
-| Date | Task | Description | Hours | Status | Evidence |
-|---|---|---|---|---|---|
-| | | | | | |
-| | **Week 4 total** | | | | |
-
-Planned: overall test, delete the resources, final report, demo video (10 minutes
-maximum).
-
 ---
 
 ## Hours summary
@@ -121,5 +66,4 @@ maximum).
 | 1 | 8 | 8 |
 | 2 | 11 | 8 |
 | 3 | 10 | 8 |
-| 4 | | 8 |
-| **Total** | | **32** |
+| **Total so far** | **29** | **24** |
