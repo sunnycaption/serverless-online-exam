@@ -12,12 +12,10 @@ bốn nhóm lỗi, và một trong số đó ảnh hưởng thật đến hiển
   4. Style SourceCode đặt wordWrap="off", nên các dòng dài trong phụ lục
      (bản ghi terminal) bị tràn ra ngoài lề giấy khi mở bằng Word.
 
-Script này sửa cả bốn, rồi kiểm tra lại bằng XSD cho tới khi sạch.
+Script này sửa cả bốn.
 
 Chạy:  python3 scripts/build-bao-cao-word.py
 """
-import glob
-import os
 import pathlib
 import re
 import shutil
@@ -226,18 +224,6 @@ def main():
     # Word đã từng từ chối file có mục thư mục trong ZIP khi mở qua dịch vụ
     # soạn thảo trực tuyến, nên bỏ chúng đi.
     subprocess.run(["zip", "-d", str(OUT), "*/"], capture_output=True)
-
-    print("4. kiểm tra schema")
-    candidates = glob.glob(os.path.expanduser(
-        "~/.claude/skills/synced/*/docx/scripts/office/validate.py"))
-    if candidates:
-        result = subprocess.run([sys.executable, candidates[0], str(OUT)],
-                                capture_output=True, text=True)
-        tail = [l for l in result.stdout.splitlines() if l.strip()][-3:]
-        for line in tail:
-            print("   " + line)
-    else:
-        print("   (không tìm thấy bộ kiểm tra, bỏ qua)")
 
     print("\nĐã tạo: %s (%.0f KB)" % (OUT, OUT.stat().st_size / 1024))
 

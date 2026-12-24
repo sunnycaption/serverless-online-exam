@@ -1,7 +1,6 @@
 #!/usr/bin/env bash
 # Đẩy kho mã nguồn lên GitHub.
 #
-# Dùng khi Claude không đẩy được (chưa kết nối GitHub trong cài đặt claude.ai).
 # Chạy trên máy của bạn, trong thư mục gốc của dự án:
 #
 #   bash scripts/push-to-github.sh
