@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Week 3, second run on the Learner Lab. It has to show four things: overload is
+# Week 3, the runs with the fixes on the Learner Lab. They have to show four things: overload is
 # answered with 429 and never 500, all functions together stay within the lab's 10
 # Lambda instances, what warming up changes, and the load levels 200, 500 and 1,000.
 #

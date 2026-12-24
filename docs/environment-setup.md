@@ -22,7 +22,7 @@ Do not reinstall a tool that is already working.
 | Tool | Needed for | Required? |
 |---|---|---|
 | Git | version control | yes |
-| Python 3.10+ | tests, tooling, the Lambda code | yes |
+| Python 3.10+ (on the Learner Lab: `python3.11`, its `python3` is 3.7) | tests, tooling, the Lambda code | yes |
 | AWS CLI **v2** | everything on AWS | yes |
 | `zip` | `infra/package.sh` | yes |
 | `curl` | `infra/verify.sh` | yes |

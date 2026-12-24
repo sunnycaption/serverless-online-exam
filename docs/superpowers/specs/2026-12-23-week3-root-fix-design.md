@@ -53,6 +53,8 @@ thấy bản báo cáo nháp có ba nhận định sai. Mục tiêu là sửa ng
    mặc định là 504. Tài liệu AWS không nói rõ loại nào, nên việc đầu tiên trên lab là kiểm chứng.
    Đánh đổi: lỗi cấu hình integration cũng sẽ hiện thành 429. Hai chỗ vẫn bắt được: quy tắc 12 của
    validator và `verify.sh` (đòi đúng mã 401).
+   **Kiểm chứng trên lab, 23/12, 16:21 UTC:** loại đúng là `INTEGRATION_FAILURE`. Hàm bị crash cũng
+   thuộc loại này (trước là 502, nay là 429), nên alarm lỗi được mở rộng cho mọi hàm (`afba5e6`).
 2. **Chia 10 Lambda:** submissions 5, grading 2, auth 1, exams 1, reports 1. Validator báo lỗi nếu
    tổng vượt 10. SQS chỉ được gọi tối đa 2 Lambda chấm bài cùng lúc để không đẩy bài vào DLQ.
 3. **Rút ngắn thời gian giữ slot:** submissions 1.024 MB, auth 1.769 MB (1 vCPU); nạp `boto3` và

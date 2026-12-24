@@ -95,10 +95,13 @@ Hours as in the submitted week 2 report. AI-assisted; who did what is in
 | 2026-12-23 | Deploy; fix the disabled grading trigger and the checks `verify.sh` did not count | | VERIFIED | commit `68072de`, `evidence/week3/02-verify.txt` |
 | 2026-12-23 | Load tests with 200, 500 and 1,000 users, CloudWatch data | | VERIFIED | `evidence/week3/load/` |
 | 2026-12-23 | SNS e-mail, test alarm, measured cost, Cost Explorer | | VERIFIED | commits `c61b632`, `f2ca87d` |
-| 2026-12-23 | Check the raw data again; design of the fix | | COMPLETED | commit `51191d1` |
-| 2026-12-23 | 429 when Lambda is full, 10 instances in total, faster start | | COMPLETED | commits `b52f6b7`, `71250d9`, `29e6658` |
-| 2026-12-23 | Correct the load tools and the capacity model | | VERIFIED offline | commits `2ae824b`, `65ec12f` |
-| | Second lab run, weekly report | | | |
+| 2026-12-23 | Check the raw data again; design of the fix | | VERIFIED | commit `51191d1` |
+| 2026-12-23 | 429 when Lambda is full, 10 instances in total, faster start | | VERIFIED | commits `b52f6b7`, `71250d9`, `29e6658`, `afba5e6` |
+| 2026-12-23 | Correct the load tools and the capacity model | | VERIFIED | commits `2ae824b`, `65ec12f`, `4196c9c` |
+| 2026-12-23 | Second set of load tests: grading too slow at 1,000 users | | VERIFIED | `evidence/week3/after/run2/` |
+| 2026-12-23 | Faster grading, higher route limits; third set of load tests | | VERIFIED | commits `dac74a6`, `d7ffc9c`, `evidence/week3/after/` |
+| 2026-12-24 | An alarm had missed a crash: longer window, tested again | | VERIFIED | commit `6b8f403`, `evidence/week3/after/alarm-fix/` |
+| 2026-12-24 | Weekly report | | COMPLETED | `docs/bao-cao-tuan-3.md` |
 | | **Week 3 total** | | | |
 
 ## Week 4 — overall testing, cost optimisation, cleanup, report, demo

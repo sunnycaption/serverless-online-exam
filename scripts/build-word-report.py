@@ -4,6 +4,7 @@
 Chạy:  python scripts/build-word-report.py docs/bao-cao-tuan-3.md baocaotuan3.docx
 (cần python-docx)
 """
+import datetime
 import pathlib
 import re
 import sys
@@ -69,6 +70,7 @@ def build(source, out):
                 continue
             header = table is None
             if header:
+                doc.paragraphs[-1].paragraph_format.keep_with_next = True
                 table = doc.add_table(rows=0, cols=len(cells))
                 table.style = "Table Grid"
             for cell, text in zip(table.add_row().cells, cells):
@@ -101,6 +103,11 @@ def build(source, out):
             inline(p, line.strip())
         elif line.strip():
             inline(doc.add_paragraph(), line)
+    # Without this Word shows python-docx as the author and 2013 as the date.
+    info = doc.core_properties
+    info.title, info.author = doc.paragraphs[0].text, "Lê Thị Thanh Thúy"
+    info.comments = "Dựng từ docs/%s bằng scripts/build-word-report.py" % source.name
+    info.created = info.modified = datetime.datetime.now(datetime.timezone.utc)
     doc.save(out)
     print("wrote %s: %d images, %d tables" % (out, len(doc.inline_shapes), len(doc.tables)))
 

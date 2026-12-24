@@ -62,8 +62,8 @@ bash infra/cleanup.sh                  # asks for typed confirmation
 
 ## 2a. The scripts have been dry-run, not just written
 
-`deploy.sh` makes about 20 AWS calls in a specific order, and `verify.sh` runs 39
-checks. A single malformed argument in either costs a whole lab session to
+`deploy.sh` makes about 20 AWS calls in a specific order, and `verify.sh` runs about
+40 checks. A single malformed argument in either costs a whole lab session to
 discover, so both were executed end to end against
 `tests/harness/mock_aws.py`, a stand-in CLI that answers every call and records
 its exact argument vector.
@@ -106,7 +106,7 @@ deployment shows that. It does mean the script's own bugs are already out.
 | API Gateway | 3 | RestApi, Deployment, Stage with throttling |
 | Lambda permissions | 4 | resource policies, not IAM roles |
 | SQS queues | 2 | grading + DLQ, `maxReceiveCount: 3` |
-| Event source mapping | 1 | batch 10, `ReportBatchItemFailures` |
+| Event source mapping | 1 | batches of up to 100, `ReportBatchItemFailures` |
 | S3 bucket + policy | 2 | private, AES256, TLS-only, lifecycle |
 | SNS topic (+ subscription) | 1–2 | subscription only if `ALERT_EMAIL` is set |
 | CloudWatch alarms | 12 | all wired to SNS |

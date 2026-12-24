@@ -35,7 +35,7 @@
   <!-- API GATEWAY -->
   <rect x="190" y="160" width="740" height="60" rx="4" class="box"/>
   <text x="560" y="182" class="tb" text-anchor="middle">Amazon API Gateway — REST API (Regional)</text>
-  <text x="560" y="201" class="ts" text-anchor="middle">12 endpoint · giới hạn 100 request/giây cho cả stage, 20 request/giây cho mỗi route start, submit, results</text>
+  <text x="560" y="201" class="ts" text-anchor="middle">12 endpoint · giới hạn 100 request/giây cho cả stage, 40 request/giây cho mỗi route start, submit, results</text>
   <text x="560" y="214" class="ts" text-anchor="middle">Vượt giới hạn hoặc Lambda hết chỗ đều trả 429; khi Lambda hết chỗ có thêm mã SERVER_BUSY và Retry-After</text>
 
   <!-- LAMBDA GROUP -->
@@ -71,7 +71,7 @@
 
   <rect x="890" y="280" width="186" height="96" rx="4" class="box"/>
   <text x="983" y="301" class="tb" text-anchor="middle">grading</text>
-  <text x="983" y="319" class="ts" text-anchor="middle">256 MB · 30 s</text>
+  <text x="983" y="319" class="ts" text-anchor="middle">1.024 MB · 30 s</text>
   <text x="983" y="334" class="tm" text-anchor="middle">reserved = 2</text>
   <text x="983" y="352" class="ts" text-anchor="middle">Worker chấm điểm</text>
   <text x="983" y="366" class="ts" text-anchor="middle">Kích hoạt bởi SQS</text>
@@ -132,7 +132,7 @@
   <text x="732" y="560" class="h">CHẤM ĐIỂM BẤT ĐỒNG BỘ</text>
   <rect x="736" y="574" width="342" height="52" rx="4" class="box"/>
   <text x="907" y="594" class="tb" text-anchor="middle">Amazon SQS — hàng đợi chấm điểm</text>
-  <text x="907" y="612" class="ts" text-anchor="middle">visibility 180 s · batch 10 · ReportBatchItemFailures</text>
+  <text x="907" y="612" class="ts" text-anchor="middle">visibility 180 s · batch 100 · ReportBatchItemFailures</text>
   <rect x="736" y="642" width="342" height="48" rx="4" class="box"/>
   <text x="907" y="661" class="tb" text-anchor="middle">Dead Letter Queue</text>
   <text x="907" y="679" class="ts" text-anchor="middle">maxReceiveCount = 3 · giữ 14 ngày · có cảnh báo</text>

@@ -114,7 +114,9 @@ the report.
   still answered with 500, because the gateway response had the wrong type; the replies in
   `04-burst.txt` name the right one. The header of `04-crashed-function.txt` in this folder
   says afba5e6, but the deployed stack was still d803e5a.
-- `before-trigger-fix/`: the grading trigger was Disabled; verify.sh printed [FAIL]
-  but counted 0 failures. A test account's token is redacted in the traceback.
+- `screenshots/`: the first set and the confirmed SNS address. `*-crop.png` are the same
+  pictures cut to the terminal, for the report.
+- `before-trigger-fix/`: the grading trigger was Disabled and 400 papers were waiting;
+  verify.sh printed [FAIL] but counted 0 failures. A test account's token is redacted in the traceback.
 - `discarded/`: earlier attempts (rejected route path, stage limit not applied, and a
   sweep stopped because its students would have run out of attempts).

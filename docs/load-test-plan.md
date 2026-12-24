@@ -18,11 +18,12 @@ them apart throughout:
 | **Simulated users** | Locust greenlets. Each spends most of its life in think time. | 200 to 1,000 |
 | **HTTP concurrency** | Requests actually in flight at one instant. | tens |
 | **Lambda concurrency** | Function instances executing at one instant. **The lab allows 10 for the whole account.** | ≤ 10 |
-| **Requests per second** | Throughput. | ~45 to ~75 |
+| **Requests per second** | Throughput. | 11 to 57 |
 
 1,000 simulated users is **not** 1,000 requests in flight. The script waits 5 to
 15 s between every two steps, so one pass over a paper takes about 56 s and sends
-three requests. 1,000 users therefore send about 53 requests per second.
+three requests. 1,000 users therefore send about 53 requests per second, and more if
+they have to ask for their results several times.
 
 ## 2. Why Erlang-B and not a queueing model
 
@@ -48,10 +49,17 @@ measured run:
 
 | Run | Requests, model / measured | Difference | Papers, model / measured |
 |---|---|---|---|
-| 2026-12-17, 200 users, 1 attempt | 5,233 / 5,249 | -0.3% | 250 / 250 |
-| 2026-12-23, 200 users, 10 attempts | 3,343 / 3,330 | +0.4% | 1,041 / 1,013 |
-| 2026-12-23, 500 users, 10 attempts | 8,536 / 8,383 | +1.8% | 2,484 / 2,557 |
-| 2026-12-23, 1,000 users, 10 attempts | 17,972 / 17,183 | +4.6% | 4,453 / 4,768 |
+| 2026-12-17, 200 users, 1 attempt | 5,220 / 5,249 | -0.6% | 250 / 250 |
+| 2026-12-23, first run, 200 users, 10 attempts | 3,320 / 3,330 | -0.3% | 1,031 / 1,013 |
+| first run, 500 users | 8,551 / 8,383 | +2.0% | 2,503 / 2,557 |
+| first run, 1,000 users | 17,963 / 17,183 | +4.5% | 4,462 / 4,768 |
+| third run, 200 users, new instances | 3,336 / 3,321 | +0.5% | 1,033 / 1,024 |
+| third run, 200 users, warm | 3,375 / 3,287 | +2.7% | 1,047 / 1,024 |
+| third run, 500 users | 8,385 / 8,347 | +0.5% | 2,558 / 2,558 |
+| third run, 1,000 users | 17,277 / 17,088 | +1.1% | 4,898 / 4,917 |
+
+The second run is missing because its grading queue was the bottleneck, and the model does
+not know that queue (section 7).
 
 **Correction.** The week 1 model predicted 13,224 requests for 200 users. It left
 out the wait between the steps of one pass, so it assumed 22 s per pass instead of
@@ -59,14 +67,30 @@ out the wait between the steps of one pass, so it assumed 22 s per pass instead 
 wrong: with ten attempts the count fell further, from 5,249 to 3,330, because a
 student with no attempt left keeps asking every 10 s.
 
-The Erlang-B part holds. At 1,000 users, once the ramp was over, it predicts that
-0.6% of the requests find no free instance; about 1% was measured.
+Erlang-B gives the right order of magnitude, but too few refusals: 0.64% at 1,000 users
+once everybody has started, where 1.73% was measured. Section 7 works out what that means
+for the load the system sustains.
 
 **What the model cannot predict** is the split between the two kinds of refusal.
 AWS applies route limits on a best-effort basis, and the model applies them exactly.
 
-Prediction for the next run (5 instances for the exam function, 33 ms per request
-assumed), written before the run: `evidence/week3/after/model-prediction.json`.
+**Two predictions, committed before the runs.** For the second run of 23 December
+(`evidence/week3/after/run2/model-prediction.json`) the model got the number of requests
+right within 0.7% at 200 and 500 users, and two other things wrong:
+
+* p95 latency: 142 ms predicted, 200 to 210 ms measured. The model ignored that the first
+  request of every user opens a new connection, which takes 127 ms longer
+  (`evidence/week3/after/20-new-connection.txt`). At 200 users these are 6% of all requests,
+  so the p95 falls among them.
+* 1,000 users: 18,977 requests predicted, 26,027 measured. The model has no grading queue,
+  and that queue was the bottleneck (section 7).
+
+The connection time was then added to the model. For the third run
+(`evidence/week3/after/model-prediction.json`) it got the requests right within 2.7%, the
+papers within 2.2% and the sum of all 429s within 12%. It was wrong about who refuses: at
+200 users it expected 150 refusals from the route limits and next to none from Lambda.
+In fact the route limits let everything through and Lambda refused all 142, because AWS
+does not enforce a burst of 5 exactly.
 
 ## 4. Procedure
 
@@ -116,8 +140,8 @@ Single run instead:
 USERS=300 SPAWN_RATE=30 RUN_TIME=5m bash load-tests/run-load-test.sh
 ```
 
-**Cost:** $0.22 for the full sweep on 2026-12-23 (`docs/cost-estimation.md` section 5).
-Agree this before running it.
+**Cost:** $0.22 to $0.26 for each sweep on 2026-12-23 (`docs/cost-estimation.md`
+section 5). Agree this before running it.
 
 ### Step 3 — collect both sides of the story
 
@@ -171,7 +195,7 @@ requirement 2, so they belong in the same evidence bundle as the load test.
 
 ## 7. Measured results
 
-### 2026-12-23: 10 instances for the exam function, 256 MB
+### 2026-12-23, first run: 10 instances for the exam function, 256 MB
 
 Files: `evidence/week3/load/`. `python load-tests/analyze_results.py
 evidence/week3/load` prints the same figures without AWS access.
@@ -211,11 +235,102 @@ What it showed:
    of the requests were still refused.
 5. The "grading latency" that locust printed (p95 14.7 s) was its own pause before
    the first poll. The time from submitted to graded was not measured that day.
-6. The functions together could reach 15 instances, 5 more than the lab allows.
+6. All functions together reached 15 instances at 1,000 users, 5 more than the lab allows
+   (`evidence/week3/after/15-lambda-peak-all-functions.txt`).
 7. At 1,000 users `stats.csv` counts 5,017 submits but only 4,768 papers. The others
    were 65 times 500, 9 times 429 and 175 times 409 "already submitted": every pass
    takes the next of 1,050 accounts, so two users sometimes hold the same one. API
    Gateway agrees: 2,058 4XX = 1,882 + 175 + 1 from preparing the exam.
+
+### 2026-12-23, second run: 5 instances with 1,024 MB, 2 for grading
+
+A full Lambda now answers 429. The exam function has half the instances and four times
+the memory, and the grading function 2 instances instead of 5, so that all functions
+together stay within 10. The load script sends a refused submit again. "New" means that
+every instance had just been replaced, "warm" that 40 requests had started them before
+the run. Files: `evidence/week3/after/run2/`.
+
+| Simulated users | Requests | 429 from route limits | 429, Lambda full | HTTP 500 | Papers | Oldest message |
+|---|---|---|---|---|---|---|
+| 200, new | 3,338 | 4 | 137 | 0 | 1,033 | 4 s |
+| 200, warm | 3,332 | 9 | 131 | 0 | 1,034 | 5 s |
+| 500, warm | 8,564 | 506 | 134 | 0 | 2,541 | 8 s |
+| 1,000, warm | 26,027 | 13,179 | 259 | 0 | 3,450 | 45 s |
+
+The 500s were gone, but at 1,000 users **the grading function had become the bottleneck**.
+Its two instances started at most 73 batches of 10 papers a minute while up to 968 papers
+came in. The queue grew, the students asked for their results again and again, and the
+`results` route refused 10,752 of those requests. A student starts the next paper only
+after the result of the last one, so 28% fewer papers were handed in than in the first run.
+
+Almost half of the time was waiting: a batch took 0.93 s to grade, and an instance waited
+another 0.7 to 0.9 s until it received the next one, however long the queue was. The
+function now takes up to 100 papers per batch, which leaves fewer waits, and has 1,024 MB,
+which makes each paper faster.
+
+### 2026-12-23, third run: 1,024 MB and batches of 100 for grading
+
+The route limits also went up, from 20 to 40 requests per second, because a request takes
+24 ms now instead of 77. Files: `evidence/week3/after/`. `python
+load-tests/analyze_results.py evidence/week3/after` prints the same figures without AWS.
+
+| Simulated users | Requests | req/s | 429 from route limits | 429, Lambda full | HTTP 500 | Papers lost | p50 ms | p95 ms | p99 ms |
+|---|---|---|---|---|---|---|---|---|---|
+| 200, new | 3,321 | 11.1 | 0 | 142 | 0 | 0 | 110 | 200 | 230 |
+| 200, warm | 3,287 | 11.0 | 0 | 135 | 0 | 0 | 110 | 210 | 240 |
+| 500, warm | 8,347 | 27.8 | 127 | 347 | 0 | 0 | 110 | 210 | 240 |
+| 1,000, warm | 17,088 | 57.0 | 1,056 | 521 | 0 | 0 | 100 | 220 | 310 |
+
+CloudWatch, exam function; "all" counts every function of the account:
+
+| Simulated users | Invocations | Throttles | Server throttle rate | Peak concurrency | Peak, all | Mean duration | p95 duration |
+|---|---|---|---|---|---|---|---|
+| 200, new | 3,180 | 142 | 4.3% | 5 | 5 | 24 ms | 39 ms |
+| 200, warm | 3,154 | 135 | 4.1% | 5 | 5 | 23 ms | 35 ms |
+| 500, warm | 7,877 | 347 | 4.2% | 5 | 6 | 24 ms | 38 ms |
+| 1,000, warm | 15,517 | 534 | 3.3% | 5 | 7 | 22 ms | 32 ms |
+
+Grading:
+
+| Simulated users | Papers | Submitted to graded, p50 / p95 / max | Oldest message | Dead letters |
+|---|---|---|---|---|
+| 200, new | 1,024 | 1 / 3 / 13 s | 1 s | 0 |
+| 200, warm | 1,024 | 1 / 2 / 7 s | 1 s | 0 |
+| 500, warm | 2,559 | 1 / 2 / 11 s | 1 s | 0 |
+| 1,000, warm | 4,918 | 1 / 1 / 3 s | 1 s | 0 |
+
+What it showed:
+
+1. **No client received a 500 and no paper was lost.** Every request Lambda refused reached
+   the client as `429 SERVER_BUSY`: 142 and 142, 135 and 135, 347 and 347. At 1,000 users
+   AWS counts 13 more than Locust. Requests that are still under way when Locust stops are
+   missing in its figures, and Lambda refused 16 in that minute.
+2. **Grading keeps up** with up to 1,061 papers a minute. A paper takes 22 ms instead of 93.
+   95% were graded within 1 to 3 s of being handed in, and the oldest message CloudWatch saw
+   in the queue was 1 s old. A few papers took longer, 13 s at most. They waited for Lambda
+   to fetch them, not for the function: its longest call took 0.6 s, and while the two
+   slowest papers waited, Lambda took nothing from the queue for 11.6 s
+   (`evidence/week3/after/22-slow-grading.txt`). Why it paused is not known. At 1,000 users,
+   with papers coming in all the time, none took longer than 3 s.
+3. **Most refusals fall into the first minute**, when Locust lets a tenth of the users start
+   in each of ten seconds: 20 to 42% of the requests of that minute. Starting the instances
+   beforehand changes little (142 refusals with new instances, 135 with warm ones), because
+   20 requests at once do not fit into 5 instances however warm they are.
+4. **The sustainable load is about 800 users** who start the next paper right after the last,
+   or a little over 40 requests per second. Minutes 2 to 5 of each level:
+
+   | Simulated users | req/s | Refused by Lambda | Refused by route limits | Erlang-B |
+   |---|---|---|---|---|
+   | 200 | 10.8 | 0 | 0 | 0.00% |
+   | 500 | 26.7 | 0.19% | 0 | 0.05% |
+   | 1,000 | 54.9 | 1.73% | 0.89% | 0.64% |
+
+   With Lambda's `Duration` as the service time, Erlang-B allows 59 requests per second and
+   1,100 users at 1% refusals. That is too optimistic. The measured shares fit if a request
+   keeps its instance 7 to 9 ms longer than `Duration` says, and the first run fits as well
+   (1.08% at 1,000 users with 10 instances: 7 ms). What the instance does in that time was
+   not measured. Counting it in, 1% is reached at 41 to 47 requests per second, which is 760
+   to 880 users. On average 1.4 of the 5 instances are then busy.
 
 ## 8. Pitfalls
 

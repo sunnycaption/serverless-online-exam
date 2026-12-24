@@ -34,12 +34,13 @@ was drafted by the AI:
 
 | Work | Who |
 |---|---|
-| Signing in to AWS Academy, starting the lab, pasting the credentials | The student. The AI never typed or stored a credential. |
-| Commands in the lab terminal: deployment, checks, tests, load tests, reading CloudWatch and Cost Explorer | The AI, through the student's browser and with the student's permission |
+| Signing in to AWS Academy, starting the lab, pasting the credentials | The student. The AI never typed or stored a credential. On 24 December the session had run out; the AI then pressed Start Lab itself, once, and went on in AWS CloudShell, which needs no pasted credentials. |
+| Commands in the lab terminal and in CloudShell: deployment, checks, tests, load tests, reading CloudWatch and Cost Explorer; ending the lab session after the last run | The AI, through the student's browser and with the student's permission |
 | Screenshots of the terminal | The AI |
 | Confirming the SNS subscription, receiving the alarm e-mail and photographing it | The student |
 | Analysing the results and finding the causes | The AI |
 | Choosing between the possible solutions | The student: POST for the integrations in week 2; in week 3, repairing the cause of the 500s instead of only describing it |
+| Settings that follow from the measurements: memory, instances per function, route limits, batch size | The AI, within the direction the student had chosen |
 | Hours in `WORKLOG.md` | The student |
 
 **Nothing in this repository claims a result that was not actually produced.**
@@ -121,7 +122,11 @@ The bugs that only showed up on AWS are in section 2 of the weekly reports. Thre
 conclusions the AI had drawn from the measurements were also wrong and were
 corrected on 2026-12-23 from the raw data: that cold starts cause most of the 500s,
 that grading takes 14.7 s, and that one attempt per student explains the low request
-count. `docs/load-test-plan.md` sections 3 and 7 show the evidence.
+count. Three of its fixes were wrong as well, and only the next run on AWS showed it: the
+429 was first attached to the wrong gateway response type, cutting the grading function
+from five instances to two let the queue grow at 1,000 users, and the new alarm for
+crashed functions looked at a single minute and missed a crash.
+`docs/load-test-plan.md` sections 3 and 7 show the evidence.
 
 ## 6. Preparing for the oral examination
 
@@ -157,5 +162,5 @@ Questions to be ready for, with the answers in this repository:
   projections, so the test is real.
 * *Why does the API answer 429 and not 500 when it is full?* Lambda refuses the
   request and API Gateway hides that behind a 500. Section 4 of `api-design.md`.
-* *How many users can it carry and how do you know?* The measured table in section 7
-  of `load-test-plan.md`, with the raw files in `evidence/week3/load/`.
+* *How many users can it carry and how do you know?* The measured tables in section 7
+  of `load-test-plan.md`, with the raw files in `evidence/week3/after/`.

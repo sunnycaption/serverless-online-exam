@@ -32,14 +32,14 @@ flowchart TB
     end
 
     subgraph edge["Edge"]
-        AG["API Gateway REST<br/>stage limit 100 req/s, burst 200<br/>start, submit, results: 20 req/s, burst 5 each<br/>Lambda full: 429 SERVER_BUSY"]
+        AG["API Gateway REST<br/>stage limit 100 req/s, burst 200<br/>start, submit, results: 40 req/s, burst 5 each<br/>Lambda full: 429 SERVER_BUSY"]
     end
 
     subgraph compute["Lambda (LabRole, no VPC, no layers)"]
         FA["auth<br/>1769 MB, reserved 1"]
         FE["exams<br/>256 MB, reserved 1"]
         FS["submissions<br/>1024 MB, reserved 5"]
-        FG["grading worker<br/>256 MB, reserved 2"]
+        FG["grading worker<br/>1024 MB, reserved 2"]
         FR["reports<br/>512 MB, reserved 1"]
     end
 
@@ -70,7 +70,7 @@ flowchart TB
     FE --> TE & TQ & TU
     FS --> TE & TQ & TS & TU
     FS -->|SendMessage| Q
-    Q -->|batch 10, ReportBatchItemFailures| FG
+    Q -->|batch 100, ReportBatchItemFailures| FG
     Q -.->|after 3 failures| DLQ
     FG --> TS & TQ & TE
     FG -.->|permanent failure| SNS
@@ -101,8 +101,8 @@ flowchart TB
    `in_progress` to `submitted` with a conditional update, and enqueues one SQS
    message. It returns `202 Accepted` immediately: grading is not on the
    request path.
-5. The grading worker consumes the queue in batches of ten, scores against the
-   answer key, and writes the result under
+5. The grading worker takes up to 100 submissions at a time from the queue, scores
+   them against the answer key, and writes each result under
    `ConditionExpression: attribute_not_exists(gradedAt)`.
 6. `GET /results/{submissionId}` returns `status: submitted` until the worker
    finishes, then the score and a per-question review.
@@ -149,6 +149,13 @@ divides them with `ReservedConcurrentExecutions`:
 | grading | 2 | works through the queue at its own pace; SQS starts no more than 2 |
 | auth, exams, reports | 1 each | used before and after the exam |
 
+The single auth instance is the price of that split. A login takes 135 ms, so 200
+students who log in within the same minute keep it busy 45% of the time, and about
+as many first attempts are answered with `429 SERVER_BUSY` and have to be sent
+again. The 1,050 accounts of the load test were created the same way: many attempts
+were refused, no account was lost (`evidence/week3/after/07-seed-users.txt` and
+`16-start-up.txt`).
+
 Lambda does **not** queue behind reserved concurrency: a request that arrives when
 all instances of the function are busy is refused at once. The system is therefore
 a *loss* system, and the right model is Erlang-B, not a waiting queue.
@@ -177,10 +184,11 @@ If the cap were lifted, the next limit would be the API Gateway stage throttle
 | Student double-clicks submit | First request wins the conditional update; the second gets `409 ALREADY_SUBMITTED`. Exactly one queue message. | `test_double_submit_is_rejected_and_grades_once` |
 | Student reloads mid-exam | `/start` returns the same `submissionId` and the same question order. | `test_reload_returns_the_same_paper` |
 | SQS delivers a message twice | The second delivery sees `gradedAt` already set, logs it, and acknowledges. | `test_duplicate_delivery_is_idempotent` |
-| One malformed message in a batch of ten | Treated as a permanent failure, marked on the submission, SNS alert raised; the other nine still grade. | `test_one_bad_message_does_not_fail_the_whole_batch` |
+| One malformed message in a batch | Treated as a permanent failure, marked on the submission, SNS alert raised; the others are still graded. | `test_one_bad_message_does_not_fail_the_whole_batch` |
 | DynamoDB throttles the grading write | Returned in `batchItemFailures`, redelivered, succeeds on retry. | `test_transient_failure_is_returned_for_redelivery` |
 | Grading fails three times | Message moves to the DLQ; the `dlq-not-empty` alarm fires at a threshold of 1. | alarm `-dlq-not-empty` |
 | Every instance of a function is busy | The request is refused with `429 SERVER_BUSY` and `Retry-After: 2`; nothing was executed, so sending it again is safe. | alarm `-submissions-throttled` |
+| A function crashes or times out | The client gets the same `429 SERVER_BUSY`: API Gateway reports a crash and a full function as one type of error. | alarm `-lambda-errors`, for every function; `evidence/week3/after/alarm-fix/` |
 | Worker cannot keep up | Queue backlog grows; the `grading-backlog` alarm fires when the oldest message passes 120 s. | alarm `-grading-backlog` |
 | Password changed after a token was issued | `tokenVersion` no longer matches `tv`; the token is refused with `TOKEN_REVOKED`. | `test_token_is_revoked_when_token_version_changes` |
 | Signing key rotated | Every existing token fails signature verification. Students re-login. Question orders stay correct because the permutations are stored, not only derived. | by design |

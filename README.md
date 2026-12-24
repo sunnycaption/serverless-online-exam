@@ -45,7 +45,7 @@ been run, where the output is, and what is still open.
 Browser / Locust
        |  HTTPS
        v
-API Gateway REST  -- stage limit 100 req/s; start, submit, results 20 req/s each
+API Gateway REST  -- stage limit 100 req/s; start, submit, results 40 req/s each
        |              Lambda full -> 429 SERVER_BUSY, Retry-After: 2
        |
        +-- auth         1769 MB, 1 instance   -> users
@@ -54,9 +54,9 @@ API Gateway REST  -- stage limit 100 req/s; start, submit, results 20 req/s each
        +-- reports       512 MB, 1 instance   -> S3 (private, AES256)
                                                        |
                                        SQS grading queue (visibility 180s)
-                                                       |  batch 10
+                                                       |  batch 100
                                                        v
-                                              grading worker  256 MB, 2 instances
+                                              grading worker 1024 MB, 2 instances
                                                        |
                                        maxReceiveCount 3 -> dead-letter queue
                                                        |
@@ -75,7 +75,7 @@ API Gateway REST  -- stage limit 100 req/s; start, submit, results 20 req/s each
 | Monitoring | CloudWatch + SNS | 12 alarms, 1 dashboard |
 | IaC | **plain CloudFormation** | no SAM CLI needed; creates no IAM resources |
 | Auth | self-implemented JWT HS256 | no Cognito; stdlib `hmac` only |
-| Tests | pytest | 324 tests run offline, 14 against a live stack |
+| Tests | pytest | 340 tests run offline, 14 against a live stack |
 | Load | Locust | plus a capacity model checked against every measured run |
 
 **Zero runtime dependencies.** The functions import only the Python standard
@@ -115,7 +115,8 @@ evidence/       screenshots and transcripts (see evidence/README.md)
 # 1. Check the environment
 bash scripts/check-env.sh
 
-# 2. Install development dependencies (none are deployed to Lambda)
+# 2. Install development dependencies (none are deployed to Lambda).
+#    Needs Python 3.10 or later: on the Learner Lab write python3.11 here
 python3 -m venv .venv && source .venv/bin/activate
 pip install -r requirements-dev.txt
 
@@ -125,7 +126,7 @@ python3 infra/validate_template.py      # 12 rules over the template
 python3 infra/mutation_test.py          # 8 deliberate errors, all must be caught
 bash infra/package.sh                   # build the five Lambda zips
 python3 load-tests/concurrency_model.py --compare         # model against the measured runs
-python3 load-tests/analyze_results.py evidence/week3/load # results from the raw files
+python3 load-tests/analyze_results.py evidence/week3/after # results from the raw files
 python3 scripts/cost_model.py           # cost model
 
 # 4. Deploy (needs Learner Lab credentials)
@@ -150,18 +151,18 @@ docker compose run --rm validate
 
 | Requirement | Where it is met | Evidence |
 |---|---|---|
-| API Gateway, Lambda, DynamoDB, SQS, S3, CloudWatch | `infra/template-week1.yaml` | deployed: `evidence/week3/01-deploy.txt`, 39 of 39 checks in `evidence/week3/02-verify.txt` |
+| API Gateway, Lambda, DynamoDB, SQS, S3, CloudWatch | `infra/template-week1.yaml` | deployed: `evidence/week3/after/01-deploy.txt`, 41 of 41 checks in `evidence/week3/after/02-verify.txt` |
 | Self-implemented JWT, no Cognito | `src/common/jwt_auth.py` | 53 tests, also checked against PyJWT |
-| At most 10 concurrent Lambda instances | reserved concurrency of the five functions adds up to 10; the validator rejects more | tested offline; not yet measured on AWS |
-| Question bank | `questions` table, `POST /exams/{id}/questions` | `evidence/week3/03-integration-tests.txt` |
-| SQS grading | `src/grading/handler.py`, dead-letter queue, idempotent, partial batch failure | 8,343 papers in three load tests, none in the dead-letter queue: `evidence/week3/07-cloudwatch-per-run.txt` |
-| CSV score report on S3 | `src/reports/handler.py` | `evidence/week3/03-integration-tests.txt` |
-| Load test beyond 200 users, measure throttling | `load-tests/` | `evidence/week3/load/`, `docs/load-test-plan.md` section 7 |
-| CloudWatch alarms on throttles and errors with SNS | 12 alarms in the template | `evidence/week3/10-alarm-history.txt`, e-mail in `evidence/week3/screenshots/` |
-| Hardened JWT and input validation on every endpoint | `docs/security.md` | `evidence/week3/03-integration-tests.txt` |
-| Cost of the load test and at larger scale | `scripts/measured_cost.py`, `docs/cost-estimation.md` | `evidence/week3/09-measured-cost.txt`, `evidence/week3/12-billing.txt` |
+| At most 10 concurrent Lambda instances | reserved concurrency of the five functions adds up to 10; the validator rejects more | at most 7 at once under load: `evidence/week3/after/15-lambda-peak-all-functions.txt` |
+| Question bank | `questions` table, `POST /exams/{id}/questions` | `evidence/week3/after/05-integration-tests.txt` |
+| SQS grading | `src/grading/handler.py`, dead-letter queue, idempotent, partial batch failure | 9,525 papers in the last load tests, none in the dead-letter queue: `evidence/week3/after/12-cloudwatch.txt` |
+| CSV score report on S3 | `src/reports/handler.py` | `evidence/week3/after/05-integration-tests.txt` |
+| Load test beyond 200 users, measure throttling | `load-tests/` | `evidence/week3/after/`, `docs/load-test-plan.md` section 7 |
+| CloudWatch alarms on throttles and errors with SNS | 12 alarms in the template | `evidence/week3/after/17-alarms.txt`, e-mail in `evidence/week3/screenshots/` |
+| Hardened JWT and input validation on every endpoint | `docs/security.md` | `evidence/week3/after/05-integration-tests.txt`, `06-expired-token.txt` |
+| Cost of the load test and at larger scale | `scripts/measured_cost.py`, `docs/cost-estimation.md` | `evidence/week3/after/14-measured-cost.txt`, `evidence/week3/after/19-billing.txt` |
 | Docker environment | `Dockerfile`, `docker-compose.yml` | `evidence/week1/docker-verification.txt` |
-| us-east-1 / us-west-2 only | `deploy.sh` refuses any other region | `evidence/week3/01-deploy.txt` |
+| us-east-1 / us-west-2 only | `deploy.sh` refuses any other region | `evidence/week3/after/01-deploy.txt` |
 | LabRole, no IAM users or roles | validator rejects any IAM resource | `python3 infra/validate_template.py` |
 | `Project` / `Owner` tags | validator requires both on every taggable resource | `python3 infra/validate_template.py` |
 | Weekly worklog with hours | `WORKLOG.md` | week 3 hours still to be filled in by the student |
@@ -171,22 +172,26 @@ docker compose run --rm validate
 ## Main findings
 
 * **Every HTTP 500 under load was a request Lambda refused, not an error in the
-  code.** In all measured runs the number of 500s equals Lambda's `Throttles`, and
-  Lambda's own `Errors` is 0. API Gateway hides the refusal behind a 500; the
-  template now turns it into `429 SERVER_BUSY`.
-* **Most refusals come from people arriving at the same moment, not from cold
-  starts.** Twenty students starting at once do not fit into ten instances, however
-  fast those are.
-* **With 10 instances, 500 simulated users ran without an error once the first
-  minute was over; with 1,000 about 1% of the requests were refused.** Numbers and
-  corrections of the earlier predictions: `docs/load-test-plan.md` sections 3 and 7.
-* **Watching the system costs more than using it.** From 17 to 23 December
-  CloudWatch made up $0.83 of the $0.98 that Cost Explorer showed. One graded paper
-  costs $0.000026.
-* **More Lambda memory is free for CPU-bound work.** A login took 388 ms with 512 MB,
-  nearly all of it PBKDF2. The GB-seconds stay the same as memory rises, so with
-  1,769 MB it should take about 112 ms at the same price.
+  code.** In the runs that had 500s, their number equals Lambda's `Throttles`, and
+  Lambda's own `Errors` is 0. API Gateway hides the refusal behind a 500. The
+  template now turns it into `429 SERVER_BUSY`, and in the last two load tests no
+  client received a 500.
+* **Refusals come from people arriving at the same moment, not from cold starts.**
+  Twenty students starting at once do not fit into five instances, however fast those
+  are: Lambda refused 142 requests with new instances and 135 with warm ones.
+* **The five instances of the exam function sustain about 800 students** who start the next
+  paper right after the last (a little over 40 requests per second) with 1% of the requests
+  refused and sent again. Measured once everybody had started: 0.19% refused at 500 users
+  and 2.6% at 1,000.
+* **Removing one limit uncovered the next.** With a faster exam function, grading could
+  not keep up with 1,000 users: 95% of the papers were graded within 42 s. Since it has
+  1,024 MB and takes up to 100 papers at a time, it is 1 s.
+* **Watching the system costs more than using it.** A day without any use costs
+  $0.1355, all of it for the alarms and the dashboard. One graded paper costs
+  $0.000026 in requests, compute and storage calls.
+* **More Lambda memory costs little for CPU-bound work.** A login took 392 ms with
+  512 MB and takes 135 ms with 1,769 MB, 2.9 times faster for 19% more money.
 
-The changes that follow from the measurements of 23 December (429 when Lambda is
-full, 10 instances in total, faster start) are tested offline and not yet measured on
-AWS. No figure in this repository is presented as measured unless it was measured.
+The numbers, and the corrections of earlier predictions, are in `docs/load-test-plan.md`
+sections 3 and 7 and `docs/cost-estimation.md`. No figure in this repository is presented
+as measured unless it was measured.
