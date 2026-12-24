@@ -10,8 +10,7 @@ Project:    Serverless Online Multiple-Choice Exam Platform
 
 The assignment requires a weekly worklog recording each student's role and hours.
 
-Hours are copied from the weekly reports. The work is AI-assisted;
-the reports say which parts.
+Hours are copied from the weekly reports.
 
 ---
 

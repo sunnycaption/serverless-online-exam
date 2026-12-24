@@ -164,7 +164,6 @@ docker compose run --rm validate
 | `Project` / `Owner` tags | validator requires both on every taggable resource | `python3 infra/validate_template.py` |
 | Weekly worklog with hours | `WORKLOG.md` | weeks 1 to 3 |
 | Architecture diagram | `docs/diagrams/architecture.{svg,png,pdf}` | |
-| Declare AI-assisted parts | Weekly reports, handed in separately | |
 
 ## Main findings
 
