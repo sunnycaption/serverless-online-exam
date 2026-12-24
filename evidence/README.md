@@ -12,8 +12,10 @@ These commands need only Python and the files in this repository:
 python load-tests/analyze_results.py evidence/week3/after  # requests, latency, errors; client against CloudWatch
 python scripts/measured_cost.py evidence/week3/after       # cost from the CloudWatch counts
 python load-tests/concurrency_model.py --compare           # capacity model against the measured runs
+# the last three need Python 3.10 or later (python3.11 on the Learner Lab) and: pip install -r requirements-dev.txt
 python infra/validate_template.py                          # 12 rules over the template
 python infra/mutation_test.py                              # 8 deliberate errors, all must be caught
+python -m pytest tests/unit -q                             # unit tests
 ```
 
 `*_stats.csv` is Locust's own summary, seen from the client. `*-cloudwatch.json` holds
@@ -79,7 +81,7 @@ the report.
   a later commit than the load tests. File 24 explains the 5XX that the dashboard
   (`after/screenshots/07-dashboard.png`) shows while the accounts
   are created.
-- `after/23-recheck-on-lab.txt`: the commands of the report's section 8, run on 24 December
+- `after/23-recheck-on-lab.txt`: the commands at the top of this file, run on 24 December
   in the Learner Lab terminal from a fresh clone and without AWS credentials.
 - `after/run2/`: the second set, 16:41 to 17:25 UTC, commit afba5e6. No client received a 500,
   but at 1,000 users the grading queue grew to 45 s. Its 500-user window also contains the 30

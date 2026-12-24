@@ -1,11 +1,5 @@
 # BÁO CÁO TUẦN 3
 
-**Sinh viên:** Lê Thị Thanh Thúy — **MSSV:** 24110059
-**Nhóm:** Capstone (1 thành viên) — **Vai trò:** Team Leader
-**Đề tài:** Serverless Online Multiple-Choice Exam Platform
-**Tuần:** 3/4 — *Integration, security, monitoring (CloudWatch), automation/IaC.*
-**Kho mã nguồn:** https://github.com/sunnycaption/serverless-online-exam
-
 ## 1. ĐÃ LÀM ĐƯỢC NHỮNG GÌ TRONG TUẦN 3
 
 Khi quá tải, hệ thống giờ trả 429 thay vì lỗi 500, kể cả ở mức 1.000 người dùng. Các việc khác thầy giao trong nhận xét tuần 2 em cũng đã làm, chỉ phần chi phí chưa trọn vì AWS chưa cập nhật đủ Billing của ngày 23/12.
@@ -62,7 +56,7 @@ Hai việc đầu còn dở, bốn việc sau em không làm được trong ph�
 3. Phục vụ 1.000 người vào thi cùng lúc mà không ai phải gửi lại, vì chỉ có 10 Lambda. Đăng nhập cũng vậy: hàm auth có một Lambda, nếu 200 sinh viên đăng nhập trong cùng một phút thì gần một nửa số lượt phải gửi lại.
 4. Phân biệt hàm hỏng với hàm hết chỗ ngay tại API Gateway, vì AWS xếp cả hai vào cùng một loại lỗi.
 5. Giữ sẵn Lambda (provisioned concurrency) để khỏi khởi động chậm, vì vẫn tính vào mức 10 và tốn khoảng 54 USD mỗi tháng.
-6. Để thầy chạy lại đúng lần đo của em, vì Learner Lab gắn với tài khoản của em. Thầy có thể tính lại từ số liệu gốc bằng các lệnh ở mục 8.
+6. Để thầy chạy lại đúng lần đo của em, vì Learner Lab gắn với tài khoản của em. Thầy có thể tính lại từ số liệu gốc bằng các lệnh ở `evidence/README.md`.
 
 ## 4. KẾT QUẢ PHÂN TÍCH
 
@@ -95,24 +89,6 @@ Phần em tự làm: đăng nhập AWS Academy, nhập và giữ credential, xá
 ## 7. KẾ HOẠCH TUẦN 4
 
 Em đọc lại Billing của ngày 23/12 khi AWS đã cập nhật đủ rồi so với 0,72 USD tính được cho ba lần đo. Sau đó em kiểm thử tổng thể, dọn tài nguyên trên AWS, viết báo cáo cuối và quay video demo.
-
-## 8. CÁCH KIỂM CHỨNG LẠI (không cần tài khoản AWS)
-
-Các lệnh dưới đây tính lại số liệu từ tệp gốc. Em đã chạy thử trên Learner Lab, từ một bản clone mới:
-
-```
-git clone https://github.com/sunnycaption/serverless-online-exam
-cd serverless-online-exam
-python load-tests/analyze_results.py evidence/week3/after   # lần đo cuối
-python load-tests/analyze_results.py evidence/week3/load    # lần đo đầu
-python load-tests/concurrency_model.py --compare            # mô hình so với số đo
-python scripts/measured_cost.py evidence/week3/after        # chi phí lần đo cuối
-# Ba lệnh sau cần Python 3.10 trở lên (trên Learner Lab là python3.11)
-# và: pip install -r requirements-dev.txt
-python infra/validate_template.py
-python infra/mutation_test.py
-python -m pytest tests/unit -q
-```
 
 ## PHỤ LỤC A — COMMIT VÀ MINH CHỨNG
 
