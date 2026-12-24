@@ -28,7 +28,7 @@ was drafted by the AI:
 | Scripts, load tests, capacity and cost models | `infra/*.sh`, `scripts/*`, `load-tests/*` |
 | Docker | `Dockerfile`, `docker-compose.yml` |
 | Documentation and architecture diagram | `docs/**`, `README.md` |
-| Weekly reports | `docs/bao-cao-tuan-*.md` and the Word files; the student edits and submits them |
+| Weekly reports | The Word files, handed in separately; the student edits and submits them |
 
 ## 3. Who did what on AWS (weeks 2 and 3)
 

@@ -34,7 +34,6 @@ been run, where the output is, and what is still open.
 | [`docs/environment-setup.md`](docs/environment-setup.md) | Tool installation, Learner Lab credentials |
 | [`docs/docker-guide.md`](docs/docker-guide.md) | Container usage, and why not LocalStack |
 | [`docs/ai-assistance.md`](docs/ai-assistance.md) | AI assistance declaration |
-| `docs/bao-cao-tuan-1.md`, `-2.md`, `-3.md` | Weekly reports (Vietnamese) |
 | [`evidence/README.md`](evidence/README.md) | Which file proves what, and how to re-check the numbers |
 | [`WORKLOG.md`](WORKLOG.md) | Weekly worklog with hours |
 | [`PROGRESS.md`](PROGRESS.md) | Current state, per item |
@@ -103,8 +102,7 @@ load-tests/     locustfile.py, seed_users.py, concurrency_model.py,
                 analyze_results.py, fetch_cloudwatch.py
 docs/           architecture, api-design, security, dynamodb-design,
                 cost-estimation, deployment-guide, environment-setup,
-                docker-guide, load-test-plan, ai-assistance,
-                bao-cao-tuan-1 to 3 (Vietnamese weekly reports)
+                docker-guide, load-test-plan, ai-assistance
 docs/diagrams/  architecture diagram in SVG, PNG and PDF
 evidence/       screenshots and transcripts (see evidence/README.md)
 ```

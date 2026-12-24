@@ -24,7 +24,7 @@
 | Grading keeps up with 1,000 users | VERIFIED: 95% of the papers graded within 1 s at 1,000 users, within 3 s at the other levels | `evidence/week3/after/11-load-1000-warm.txt` |
 | Clean-up, final report, demo video | NOT STARTED (week 4) | |
 
-The bugs found while running on AWS are in section 2 of each weekly report.
+The bugs found while running on AWS are in section 2 of each weekly report, handed in separately.
 
 ## Bugs found and fixed in week 1
 

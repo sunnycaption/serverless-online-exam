@@ -9,7 +9,7 @@ tín ngay.
 
 Script này đọc số liệu THẬT từ kho (đếm test bằng pytest, đếm dòng bằng wc,
 đếm resource bằng chính bộ validate template) rồi đối chiếu với những con số
-được khẳng định trong các tệp .md. Chỉ quét tài liệu sống: báo cáo tuần và nhật ký
+được khẳng định trong các tệp .md. Chỉ quét tài liệu sống: nhật ký
 ghi lại con số của ngày viết, nên không được sửa theo hiện tại.
 
 Chạy:  python3 scripts/check-docs-consistency.py
@@ -22,7 +22,6 @@ import sys
 
 sys.stdout.reconfigure(encoding="utf-8")  # cửa sổ lệnh Windows mặc định không in được tiếng Việt
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-RECORDS = "bao-cao-tuan-"
 problems = []
 notes = []
 
@@ -101,7 +100,7 @@ for name in ("README.md", "PROGRESS.md"):
     if os.path.exists(path):
         MD_FILES.append(path)
 for name in sorted(os.listdir(os.path.join(ROOT, "docs"))):
-    if name.endswith(".md") and not name.startswith(RECORDS):
+    if name.endswith(".md"):
         MD_FILES.append(os.path.join(ROOT, "docs", name))
 
 TEXT = {p: open(p, encoding="utf-8").read() for p in MD_FILES}
