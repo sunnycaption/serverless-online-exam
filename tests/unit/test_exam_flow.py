@@ -99,9 +99,9 @@ def start(platform, token=None):
     )
 
 
-def submit(platform, answers, token=None):
+def submit(platform, answers, token=None, **fields):
     return submissions_handler.lambda_handler(
-        platform.event("POST", "/exams/{examId}/submit", {"answers": answers},
+        platform.event("POST", "/exams/{examId}/submit", dict(fields, answers=answers),
                        path_params={"examId": platform.exam_id},
                        token=token or platform.student_token),
         platform.context,
@@ -404,6 +404,28 @@ def test_expired_attempt_cannot_be_submitted(platform):
     response = submit(platform, {})
     assert response["statusCode"] == 409
     assert _json(response)["error"]["code"] == "ATTEMPT_EXPIRED"
+
+
+def test_a_tab_left_open_cannot_hand_in_the_next_attempt(platform):
+    """A laptop that wakes up when the time is long over sends its old paper. By then
+    the student may be sitting the second attempt on another device."""
+    allow_attempts(platform, 2)
+    old = _json(start(platform))
+    run_out(platform, old)
+    paper = _json(start(platform))
+    late = submit(platform, _correct_answers(old), submissionId=old["submissionId"])
+    assert _json(late)["error"]["code"] == "ATTEMPT_EXPIRED"
+    handed_in = submit(platform, _correct_answers(paper), submissionId=paper["submissionId"])
+    assert _json(handed_in)["submissionId"] == paper["submissionId"]
+
+
+def test_a_submit_cannot_name_someone_elses_attempt(platform):
+    paper = _json(start(platform))
+    foreign = submit(platform, _correct_answers(paper), token=platform.admin_token,
+                     submissionId=paper["submissionId"])
+    assert _json(foreign)["error"]["code"] == "NO_ACTIVE_ATTEMPT"
+    stored = platform.stub.submissions.items[(paper["submissionId"], None)]
+    assert stored["status"] == "in_progress"
 
 
 def test_an_attempt_that_ran_out_is_a_used_attempt(platform):

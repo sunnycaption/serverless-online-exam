@@ -261,7 +261,7 @@ def validate_questions(data):
 
 def validate_submit(data):
     """Answers arrive as {questionId: displayedOptionPosition}."""
-    reject_unknown(data, {"answers", "clientSubmittedAt"})
+    reject_unknown(data, {"answers", "submissionId", "clientSubmittedAt"})
     answers = data.get("answers")
     if not isinstance(answers, dict):
         raise ValidationError("Field 'answers' must be an object keyed by questionId")

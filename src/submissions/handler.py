@@ -240,14 +240,15 @@ def submit_exam(event, context):
     body = validation.parse_body(event.get("body"), config.max_body_bytes())
     answers = validation.validate_submit(body)
 
-    # The server picks which attempt is being submitted: the newest one. The client
-    # never sends a submissionId, so one student cannot submit against another's
-    # attempt. The index copy carries only status/expiresAt/attemptNo and may be
-    # stale, so the base table has the last word.
-    newest = next((a for a in _recent_attempts(principal.user_id, exam_id)
-                   if a.get("status") != "failed"), None)
-    attempt = _load_attempt(newest["submissionId"]) if newest else None
-    if attempt is None:
+    # The newest attempt is meant, unless the client says which paper it holds: a tab
+    # that was asleep must not hand in the next attempt with answers to the old one.
+    # The index copy carries only status/expiresAt/attemptNo and may be stale, so the
+    # base table has the last word, also about whose attempt this is.
+    submission_id = validation.optional_str(body, "submissionId", 64) or next(
+        (a["submissionId"] for a in _recent_attempts(principal.user_id, exam_id)
+         if a.get("status") != "failed"), None)
+    attempt = _load_attempt(submission_id) if submission_id else None
+    if not attempt or attempt["userExamKey"] != ids.user_exam_key(principal.user_id, exam_id):
         raise Conflict("No attempt in progress for this exam", code="NO_ACTIVE_ATTEMPT")
     if attempt.get("status") != "in_progress":
         # Sent twice. If the first request stored the answers but could not queue
