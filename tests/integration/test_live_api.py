@@ -12,6 +12,7 @@ import json
 import os
 import time
 import uuid
+from concurrent.futures import ThreadPoolExecutor
 
 import pytest
 
@@ -196,6 +197,16 @@ def test_two_students_get_the_same_exam_in_different_orders(published_exam):
     assert set(first) == set(second) == set(CORRECT)
     assert list(first) != list(second), "both got the questions in the same order"
     assert first != second, "both got the options in the same order"
+
+
+def test_two_starts_at_the_same_moment_are_one_attempt(published_exam):
+    token, _ = register_and_login()
+    with ThreadPoolExecutor(4) as pool:
+        replies = list(pool.map(
+            lambda _: post("/exams/%s/start" % published_exam, token=token), range(4)))
+    papers = [reply.json()["submissionId"] for reply in replies if reply.status_code == 200]
+    assert len(papers) > 1, [reply.text[:200] for reply in replies]
+    assert len(set(papers)) == 1, "one student got several papers at once"
 
 
 def test_the_review_shows_the_paper_the_student_had(published_exam):

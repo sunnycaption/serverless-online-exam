@@ -7,7 +7,8 @@ Three correctness properties are enforced here:
 
   * Reload safety. Calling /start twice inside the same attempt returns the
     same submissionId and the same question order, so a student who refreshes
-    does not lose their paper.
+    does not lose their paper. That holds for two calls at the same moment too:
+    both ask for the same id, and a conditional write creates it only once.
   * Single submission. The transition in_progress -> submitted is a conditional
     update, so a double-clicked submit button produces one graded attempt and
     one 409, never two queue messages that both grade.
@@ -85,9 +86,9 @@ def _read_questions(exam_id):
     return items
 
 
-def _student_question_payload(exam_id, submission_id, secret, shuffle_questions, shuffle_options):
+def _student_question_payload(exam, submission_id, secret):
     """The paper as this attempt sees it, shuffled server-side."""
-    items = _read_questions(exam_id)
+    items = _read_questions(exam["examId"])
     items.sort(key=lambda item: (int(item.get("position", 0)), item["questionId"]))
     question_ids = [item["questionId"] for item in items]
     if not question_ids:
@@ -95,7 +96,7 @@ def _student_question_payload(exam_id, submission_id, secret, shuffle_questions,
 
     order = (
         shuffle.shuffled_question_order(question_ids, secret, submission_id)
-        if shuffle_questions
+        if exam.get("shuffleQuestions", True)
         else list(question_ids)
     )
     by_id = {item["questionId"]: item for item in items}
@@ -107,7 +108,7 @@ def _student_question_payload(exam_id, submission_id, secret, shuffle_questions,
         options = [str(option) for option in item.get("options", [])]
         displayed = (
             shuffle.shuffled_option_map(question_id, len(options), secret, submission_id)
-            if shuffle_options
+            if exam.get("shuffleOptions", True)
             else list(range(len(options)))
         )
         option_orders[question_id] = displayed
@@ -120,6 +121,21 @@ def _student_question_payload(exam_id, submission_id, secret, shuffle_questions,
             }
         )
     return order, option_orders, payload
+
+
+def _resume(exam, attempt, secret, user_id):
+    _, _, payload = _student_question_payload(exam, attempt["submissionId"], secret)
+    log_event(logger, "attempt resumed", submissionId=attempt["submissionId"],
+              userId=user_id, examId=exam["examId"])
+    return ok(
+        {
+            "submissionId": attempt["submissionId"],
+            "resumed": True,
+            "expiresAt": attempt.get("expiresAt"),
+            "durationMinutes": to_plain(exam.get("durationMinutes")),
+            "questions": payload,
+        }
+    )
 
 
 def start_exam(event, context):
@@ -136,24 +152,7 @@ def start_exam(event, context):
     # Resume an attempt that is still running, so a reload is not a new paper.
     for attempt in attempts:
         if attempt.get("status") == "in_progress" and ids.iso_to_epoch(attempt.get("expiresAt")) > now_epoch:
-            order, option_orders, payload = _student_question_payload(
-                exam_id,
-                attempt["submissionId"],
-                secret,
-                bool(exam.get("shuffleQuestions", True)),
-                bool(exam.get("shuffleOptions", True)),
-            )
-            log_event(logger, "attempt resumed", submissionId=attempt["submissionId"],
-                      userId=principal.user_id, examId=exam_id)
-            return ok(
-                {
-                    "submissionId": attempt["submissionId"],
-                    "resumed": True,
-                    "expiresAt": attempt.get("expiresAt"),
-                    "durationMinutes": to_plain(exam.get("durationMinutes")),
-                    "questions": payload,
-                }
-            )
+            return _resume(exam, attempt, secret, principal.user_id)
 
     # An attempt that ran out counts too, otherwise opening the paper and waiting
     # gives a new one every time. Only an attempt the grader rejected is given back.
@@ -171,37 +170,41 @@ def start_exam(event, context):
             details=details,
         )
 
-    submission_id = ids.new_id("sub_")
+    # The id follows from the student, the exam and the number of the attempt, and nobody
+    # without the secret can work it out. Two requests at the same moment do not see each
+    # other's attempt in the index, but they want the same id, so only one can create it.
+    user_exam_key = ids.user_exam_key(principal.user_id, exam_id)
+    number = 1 + max((int(a["attemptNo"]) for a in attempts), default=0)
+    submission_id = "sub_" + shuffle.derive_seed(secret, user_exam_key, "attempt %d" % number).hex()[:32]
     duration = int(exam.get("durationMinutes", 30))
     started_at = ids.now_iso()
     expires_at = ids.now_iso(duration * 60)
-    order, option_orders, payload = _student_question_payload(
-        exam_id,
-        submission_id,
-        secret,
-        bool(exam.get("shuffleQuestions", True)),
-        bool(exam.get("shuffleOptions", True)),
-    )
+    order, option_orders, payload = _student_question_payload(exam, submission_id, secret)
 
-    aws.table(config.table_submissions()).put_item(
-        Item={
-            "submissionId": submission_id,
-            "examId": exam_id,
-            "userId": principal.user_id,
-            "userExamKey": ids.user_exam_key(principal.user_id, exam_id),
-            "status": "in_progress",
-            "attemptNo": len(used) + 1,
-            "startedAt": started_at,
-            "expiresAt": expires_at,
-            # The permutations are persisted so that grading and any later
-            # audit never depend on the signing secret still holding the same
-            # value, even though they are also reproducible from it.
-            "questionOrder": order,
-            "optionOrders": option_orders,
-            "ttl": now_epoch + config.submission_ttl_days() * 86400,
-        },
-        ConditionExpression="attribute_not_exists(submissionId)",
-    )
+    try:
+        aws.table(config.table_submissions()).put_item(
+            Item={
+                "submissionId": submission_id,
+                "examId": exam_id,
+                "userId": principal.user_id,
+                "userExamKey": user_exam_key,
+                "status": "in_progress",
+                "attemptNo": number,
+                "startedAt": started_at,
+                "expiresAt": expires_at,
+                # The permutations are persisted so that grading and any later
+                # audit never depend on the signing secret still holding the same
+                # value, even though they are also reproducible from it.
+                "questionOrder": order,
+                "optionOrders": option_orders,
+                "ttl": now_epoch + config.submission_ttl_days() * 86400,
+            },
+            ConditionExpression="attribute_not_exists(submissionId)",
+        )
+    except Exception as exc:  # noqa: BLE001
+        if aws.is_conditional_check_failed(exc):
+            return _resume(exam, _load_attempt(submission_id), secret, principal.user_id)
+        raise
     log_event(logger, "attempt started", submissionId=submission_id, userId=principal.user_id,
               examId=exam_id, questions=len(order))
     return ok(

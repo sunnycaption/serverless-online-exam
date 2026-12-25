@@ -445,6 +445,24 @@ def test_an_attempt_that_ran_out_is_a_used_attempt(platform):
     assert platform.stub.submissions.items[(second["submissionId"], None)]["attemptNo"] == 2
 
 
+def test_two_starts_at_the_same_moment_are_one_attempt(platform, monkeypatch):
+    """Each looks for an earlier attempt before the other has written one. With a paper
+    each, a student could hand in the first, read the right answers and hand in the second."""
+    first = _json(start(platform))
+    monkeypatch.setattr(submissions_handler, "_recent_attempts", lambda *_: [])
+    second = _json(start(platform))
+    assert second["submissionId"] == first["submissionId"] and second["resumed"] is True
+    assert (second["questions"], second["expiresAt"]) == (first["questions"], first["expiresAt"])
+    assert len(platform.stub.submissions.items) == 1
+
+
+def test_an_attempt_that_was_given_back_leaves_room_for_the_next(platform):
+    paper = _json(start(platform))
+    platform.stub.submissions.items[(paper["submissionId"], None)]["status"] = "failed"
+    again = _json(start(platform))
+    assert again["resumed"] is False and again["submissionId"] != paper["submissionId"]
+
+
 def test_attempt_limit_is_enforced_and_names_the_students_own_paper(platform):
     paper = _json(start(platform))
     submit(platform, _correct_answers(paper))
