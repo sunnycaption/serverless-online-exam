@@ -26,6 +26,14 @@ import fakes  # noqa: E402
 PAGE = os.path.join(ROOT, "web", "index.html")
 
 
+def page_headers():
+    """What API Gateway sends along with the page, as the template says."""
+    body = conftest.load_template()["Resources"]["RestApi"]["Properties"]["Body"]
+    integration = body["paths"]["/app"]["get"]["x-amazon-apigateway-integration"]
+    return {name.rsplit(".", 1)[1]: value[1:-1]
+            for name, value in integration["responses"]["200"]["responseParameters"].items()}
+
+
 class LocalApi:
     """Stands in for API Gateway and for the queue trigger."""
 
@@ -37,6 +45,7 @@ class LocalApi:
 
         self.stub = stub
         self.grading_delay = grading_delay
+        self.page_headers = page_headers()
         self.lock = threading.RLock()  # the fake tables are plain dicts
         self.routes = [
             (method, resource, re.compile(re.sub(r"\{(\w+)\}", r"(?P<\1>[^/]+)", resource)), module)
@@ -64,8 +73,7 @@ class LocalApi:
         body = request.rfile.read(int(request.headers.get("Content-Length") or 0)).decode("utf-8")
         if (request.command, path) == ("GET", "/app"):
             with open(PAGE, "rb") as handle:
-                return self.send(request, 200, {"Content-Type": "text/html; charset=utf-8"},
-                                 handle.read())
+                return self.send(request, 200, self.page_headers, handle.read())
         for method, resource, pattern, module in self.routes:
             match = pattern.fullmatch(path)
             if match and method == request.command:

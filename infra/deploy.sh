@@ -1,10 +1,11 @@
 #!/usr/bin/env bash
-# Deploy the Week 1 foundation stack to AWS Learner Lab.
+# Deploy the platform to AWS Learner Lab.
 #
 # Usage:
 #   export AWS_REGION=us-east-1
 #   ./infra/deploy.sh                 # deploy stage "dev"
 #   STAGE=test ./infra/deploy.sh
+#   DASHBOARD=off ./infra/deploy.sh   # without the CloudWatch dashboard, 3 USD a month
 #
 # Credentials must already be in the environment; see scripts/set-aws-creds.sh.
 set -euo pipefail
@@ -16,6 +17,7 @@ REGION="${AWS_REGION:-${AWS_DEFAULT_REGION:-us-east-1}}"
 STACK="${PROJECT}-${STAGE}"
 OWNER_TAG="${OWNER_TAG:-24110059}"
 ALERT_EMAIL="${ALERT_EMAIL:-}"
+DASHBOARD="${DASHBOARD:-on}"
 
 say() { printf '\n=== %s ===\n' "$1"; }
 die() { printf '\nERROR: %s\n' "$1" >&2; exit 1; }
@@ -29,6 +31,7 @@ case "${REGION}" in
   us-east-1|us-west-2) echo "Region ${REGION} is allowed by the assignment." ;;
   *) die "Region ${REGION} is not permitted. Use us-east-1 or us-west-2." ;;
 esac
+[[ "${DASHBOARD}" == on || "${DASHBOARD}" == off ]] || die "DASHBOARD is on or off, not '${DASHBOARD}'."
 
 IDENTITY="$(aws sts get-caller-identity --output json 2>/dev/null)" \
   || die "Could not authenticate. Learner Lab credentials expire; refresh them and retry."
@@ -41,6 +44,17 @@ echo "Stack:    ${STACK}"
 # Printed so the deployment screenshot carries Account ID, Region and time,
 # which is what the assignment asks evidence to show.
 echo "Time:     $(date -u '+%Y-%m-%dT%H:%M:%SZ') (UTC)"
+
+# The reports bucket outlives the stack and has a fixed name, so a new stack would
+# fail to create it after some minutes and roll everything back.
+REPORTS_BUCKET="${STACK}-reports-${ACCOUNT_ID}"
+STACK_STATE="$(aws cloudformation describe-stacks --stack-name "${STACK}" --region "${REGION}" \
+  --query 'Stacks[0].StackStatus' --output text 2>&1 || true)"
+if [[ "${STACK_STATE}" == *"does not exist"* ]] \
+    && aws s3api head-bucket --bucket "${REPORTS_BUCKET}" --region "${REGION}" >/dev/null 2>&1; then
+  die "s3://${REPORTS_BUCKET} is left over from a deleted stack and a new one cannot take it over.
+Copy what you still need from it, then run: bash infra/cleanup.sh --all"
+fi
 
 say "Locating LabRole"
 LAB_ROLE_ARN="${LAB_ROLE_ARN:-}"
@@ -163,23 +177,25 @@ else
       --tagging "TagSet=[{Key=Project,Value=${PROJECT}},{Key=Owner,Value=${OWNER_TAG}}]"
 fi
 
-say "Uploading function code"
+say "Uploading function code and the exam page"
+# upload <file> <key without its ending> [options of aws s3 cp]: sets KEY.
+# The object key carries the content hash, so a change produces a new key, which
+# is what makes CloudFormation notice it. Uploading to a fixed key would leave the
+# old code running.
+upload() {
+  local file="$1" name="$2" hash; shift 2
+  hash="$(sha256sum < "${file}")"
+  KEY="${name}-${hash:0:16}.${file##*.}"
+  aws s3 cp "${file}" "s3://${CODE_BUCKET}/${KEY}" --region "${REGION}" --only-show-errors "$@"
+  echo "  ${KEY}"
+}
 declare -A CODE_KEYS
 for fn in auth exams submissions grading reports; do
-  zip_path="${ROOT}/build/${fn}.zip"
-  # The object key carries the content hash, so a code change produces a new
-  # key, which is what makes CloudFormation notice and update the function.
-  # Uploading to a fixed key would leave the old code running.
-  hash="$(python3 - "$zip_path" <<'PY'
-import hashlib, sys
-print(hashlib.sha256(open(sys.argv[1], "rb").read()).hexdigest()[:16])
-PY
-)"
-  key="code/${STAGE}/${fn}-${hash}.zip"
-  aws s3 cp "${zip_path}" "s3://${CODE_BUCKET}/${key}" --region "${REGION}" --only-show-errors
-  CODE_KEYS[$fn]="${key}"
-  printf '  %-12s -> %s\n' "${fn}" "${key}"
+  upload "${ROOT}/build/${fn}.zip" "code/${STAGE}/${fn}"
+  CODE_KEYS[$fn]="${KEY}"
 done
+upload "${ROOT}/web/index.html" "web/${STAGE}/index" --content-type "text/html; charset=utf-8"
+CODE_KEYS[web]="${KEY}"
 
 # --- deploy ----------------------------------------------------------------
 say "Deploying stack ${STACK}"
@@ -213,6 +229,8 @@ aws cloudformation deploy \
     "CodeKeySubmissions=${CODE_KEYS[submissions]}" \
     "CodeKeyGrading=${CODE_KEYS[grading]}" \
     "CodeKeyReports=${CODE_KEYS[reports]}" \
+    "CodeKeyWeb=${CODE_KEYS[web]}" \
+    "DashboardEnabled=${DASHBOARD}" \
     "JwtSecretParam=${SECRET_PARAM}" \
     "AdminCodeParam=${ADMIN_CODE_PARAM}" \
     ${ALERT_EMAIL:+"AlertEmail=${ALERT_EMAIL}"} \
@@ -252,6 +270,7 @@ cat <<EOF
 
 Deployed at $(date -u '+%Y-%m-%dT%H:%M:%SZ') UTC
 Account ${ACCOUNT_ID} / region ${REGION}
+Exam page: ${API_URL}/app
 
 Next steps:
   export API_BASE_URL="${API_URL}"

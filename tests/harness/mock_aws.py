@@ -22,10 +22,13 @@ Behaviour is switched with environment variables:
   MOCK_AWS_LOG          path to the JSONL recording (required)
   MOCK_AWS_FAIL_GETROLE 1 to simulate the lab denying iam:GetRole
   MOCK_AWS_NO_SECRET    1 to simulate the SSM parameters not existing yet
-  MOCK_AWS_NO_BUCKET    1 to simulate the code bucket not existing yet
+  MOCK_AWS_NO_BUCKET    1 to simulate no bucket existing yet
+  MOCK_AWS_NO_STACK     1 to simulate the stack not existing yet
 """
 import json
 import os
+import shutil
+import subprocess
 import sys
 
 ACCOUNT = "123456789012"
@@ -40,6 +43,25 @@ def record(argv):
 
 def out(text):
     sys.stdout.write(text if text.endswith("\n") else text + "\n")
+
+
+def run_script(name, work, *arguments, typed="", **settings):
+    """Run infra/<name> with this file as its `aws`, in the empty directory `work`.
+    Returns the finished process and the arguments of every AWS call."""
+    infra = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "infra")
+    shim = work / "bin" / "aws"
+    shim.parent.mkdir()
+    shim.write_text('#!/bin/sh\nexec "%s" "%s" "$@"\n' % (sys.executable, os.path.abspath(__file__)))
+    shim.chmod(0o755)
+    log = work / "calls.jsonl"
+    environment = {**os.environ, "AWS_REGION": "us-east-1", "STAGE": "dev",
+                   "MOCK_AWS_LOG": str(log), **settings}
+    environment["PATH"] = os.pathsep.join([str(shim.parent), environment["PATH"]])
+    done = subprocess.run([shutil.which("bash"), os.path.join(infra, name), *arguments],
+                          input=typed, env=environment, capture_output=True, text=True,
+                          encoding="utf-8", timeout=600)
+    calls = [json.loads(line) for line in log.read_text().splitlines()] if log.exists() else []
+    return done, [call for call in calls if call and call[0] != "__note__"]
 
 
 def main():
@@ -124,8 +146,13 @@ def main():
         return 0
 
     if argv[:2] == ["cloudformation", "describe-stacks"]:
+        if os.environ.get("MOCK_AWS_NO_STACK") == "1" and '"deploy"' not in open(LOG).read():
+            sys.stderr.write("An error occurred (ValidationError) when calling the DescribeStacks "
+                             "operation: Stack with id serverless-online-exam-dev does not exist\n")
+            return 254
         outputs = {
             "ApiBaseUrl": "https://%s.execute-api.us-east-1.amazonaws.com/dev" % REST_API_ID,
+            "PageUrl": "https://%s.execute-api.us-east-1.amazonaws.com/dev/app" % REST_API_ID,
             "RestApiId": REST_API_ID,
             "GradingQueueUrl": "https://sqs.us-east-1.amazonaws.com/%s/serverless-online-exam-dev-grading" % ACCOUNT,
             "GradingDlqUrl": "https://sqs.us-east-1.amazonaws.com/%s/serverless-online-exam-dev-grading-dlq" % ACCOUNT,

@@ -125,6 +125,24 @@ def load_script(relative):
     return module
 
 
+def load_template():
+    """The CloudFormation template as plain data; !Ref, !Sub and the like become their text."""
+    import yaml
+
+    class Loader(yaml.SafeLoader):
+        pass
+
+    def plain(loader, _suffix, node):
+        build = {yaml.ScalarNode: loader.construct_scalar,
+                 yaml.SequenceNode: loader.construct_sequence,
+                 yaml.MappingNode: loader.construct_mapping}[type(node)]
+        return build(node)
+
+    Loader.add_multi_constructor("!", plain)
+    with open(os.path.join(ROOT, "infra", "template-week1.yaml"), encoding="utf-8") as handle:
+        return yaml.load(handle, Loader=Loader)
+
+
 def api_event(method, resource, body=None, path_params=None, token=None, query=None):
     """Build an API Gateway REST proxy event."""
     import json

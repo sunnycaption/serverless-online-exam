@@ -5,7 +5,9 @@ import pathlib
 import subprocess
 import sys
 
-import yaml
+import pytest
+
+from conftest import load_template
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 VALIDATOR = ROOT / "infra" / "validate_template.py"
@@ -20,24 +22,84 @@ def run_validator(template=None):
                           text=True, env=env, encoding="utf-8")
 
 
-def load_template():
-    """The template as plain data; !Ref, !Sub and the like become their text."""
-    class Loader(yaml.SafeLoader):
-        pass
-
-    def plain(loader, _suffix, node):
-        build = {yaml.ScalarNode: loader.construct_scalar,
-                 yaml.SequenceNode: loader.construct_sequence,
-                 yaml.MappingNode: loader.construct_mapping}[type(node)]
-        return build(node)
-
-    Loader.add_multi_constructor("!", plain)
-    return yaml.load(TEMPLATE.read_text(encoding="utf-8"), Loader=Loader)
-
-
 def test_real_template_passes_without_override():
     result = run_validator()
     assert result.returncode == 0, result.stdout
+
+
+@pytest.mark.parametrize("right, wrong", [
+    ("                credentials: !Ref LabRoleArn\n", ""),
+    ("s3:path/${CodeBucket}/${CodeKeyWeb}", "s3:path/${ReportsBucket}/${CodeKeyWeb}"),
+    ("                httpMethod: GET\n", "                httpMethod: PUT\n"),
+], ids=["no role", "another bucket", "another method"])
+def test_the_page_route_reads_the_page_and_nothing_else(tmp_path, right, wrong):
+    """API Gateway goes there with LabRole, which may read every bucket of the account."""
+    text = TEMPLATE.read_text(encoding="utf-8")
+    assert text.count(right) == 1
+    copy = tmp_path / "template.yaml"
+    copy.write_text(text.replace(right, wrong), encoding="utf-8")
+    result = run_validator(copy)
+    assert result.returncode == 1
+    assert "PROBLEM GET /app" in result.stdout
+
+
+def test_any_other_route_needs_a_function(tmp_path):
+    text = TEMPLATE.read_text(encoding="utf-8")
+    copy = tmp_path / "template.yaml"
+    copy.write_text(text.replace("          /app:\n", "          /files:\n"), encoding="utf-8")
+    result = run_validator(copy)
+    assert result.returncode == 1
+    assert "exposes GET /files but no handler registers it" in result.stdout
+
+
+def page_route():
+    body = load_template()["Resources"]["RestApi"]["Properties"]["Body"]
+    route = body["paths"]["/app"]["get"]
+    return route["responses"], route["x-amazon-apigateway-integration"]["responses"]
+
+
+def headers_of(reply):
+    """API Gateway wants a fixed value in single quotes and a name declared by the method."""
+    values = {name[len("method.response.header."):]: value
+              for name, value in reply["responseParameters"].items()}
+    assert all(value[0] == value[-1] == "'" for value in values.values())
+    return {name: value[1:-1] for name, value in values.items()}
+
+
+def test_the_page_comes_with_its_headers():
+    declared, replies = page_route()
+    headers = headers_of(replies["200"])
+    assert headers == {
+        "Content-Type": "text/html; charset=utf-8",
+        "Cache-Control": "no-store",
+        "X-Content-Type-Options": "nosniff",
+        "X-Frame-Options": "DENY",
+        "Referrer-Policy": "no-referrer",
+        "Strict-Transport-Security": "max-age=31536000; includeSubDomains",
+    }
+    assert set(declared["200"]["headers"]) == set(headers)
+
+
+def test_what_s3_says_about_an_error_stays_inside():
+    """Its XML names buckets and keys."""
+    declared, replies = page_route()
+    assert set(replies) == {"200", "default"}
+    error = replies["default"]
+    assert error["statusCode"] == "502"
+    assert headers_of(error) == {"Content-Type": "application/json"}
+    assert set(declared["502"]["headers"]) == {"Content-Type"}
+    # S3 answers in XML; without a template for that type the text would pass through.
+    assert set(error["responseTemplates"]) == {"application/json", "application/xml"}
+    for text in error["responseTemplates"].values():
+        assert json.loads(text)["error"]["code"] == "PAGE_UNAVAILABLE"
+
+
+def test_the_dashboard_can_be_switched_off():
+    template = load_template()
+    setting = template["Parameters"]["DashboardEnabled"]
+    assert (setting["Default"], setting["AllowedValues"]) == ("on", ["on", "off"])
+    assert (template["Resources"]["Dashboard"]["Condition"]
+            == template["Outputs"]["DashboardUrl"]["Condition"] == "HasDashboard")
 
 
 def test_lambda_proxy_integration_with_get_is_rejected(tmp_path):
