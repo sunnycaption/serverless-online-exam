@@ -56,6 +56,14 @@ def _load_answer_key(exam_id):
     return key
 
 
+def _exam_and_key(exam_id, seen):
+    """One read per exam and batch: up to 100 papers of the same exam share it."""
+    if exam_id not in seen:
+        exam = aws.table(config.table_exams()).get_item(Key={"examId": exam_id}).get("Item") or {}
+        seen[exam_id] = exam, _load_answer_key(exam_id)
+    return seen[exam_id]
+
+
 def score_submission(question_order, answers, answer_key, option_orders=None):
     """Pure scoring function. No AWS calls, so it is directly unit-testable.
 
@@ -106,7 +114,7 @@ def score_submission(question_order, answers, answer_key, option_orders=None):
     }
 
 
-def _grade_one(message_body):
+def _grade_one(message_body, seen):
     try:
         payload = json.loads(message_body)
         submission_id = payload["submissionId"]
@@ -124,8 +132,7 @@ def _grade_one(message_body):
         raise PermanentFailure("submission %s is in state %r" % (submission_id, item.get("status")))
 
     exam_id = item["examId"]
-    exam = aws.table(config.table_exams()).get_item(Key={"examId": exam_id}).get("Item") or {}
-    answer_key = _load_answer_key(exam_id)
+    exam, answer_key = _exam_and_key(exam_id, seen)
     if not answer_key:
         raise PermanentFailure("exam %s has no questions to grade against" % exam_id)
 
@@ -213,12 +220,13 @@ def lambda_handler(event, context):
     failures = []
     counts = {"graded": 0, "already_graded": 0, "permanent": 0, "transient": 0}
     elapsed = timer()
+    seen = {}
 
     for record in records:
         message_id = record.get("messageId")
         body = record.get("body", "")
         try:
-            outcome = _grade_one(body)
+            outcome = _grade_one(body, seen)
             counts[outcome] = counts.get(outcome, 0) + 1
         except PermanentFailure as exc:
             # Acknowledged on purpose: a retry cannot change the outcome, and

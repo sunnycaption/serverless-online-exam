@@ -1,7 +1,7 @@
 # Progress
 
 **Student:** Lê Thị Thanh Thúy — **Student ID:** 24110059
-**Last updated:** 2026-12-24
+**Last updated:** 2026-12-25
 **Repository:** https://github.com/sunnycaption/serverless-online-exam
 
 `VERIFIED` means it was run, and the output is in the file named beside it.
@@ -12,7 +12,7 @@
 | Area | State | Where to check |
 |---|---|---|
 | Source code | VERIFIED | `python -m pytest tests/unit -q` |
-| CloudFormation template | VERIFIED: 12 validator rules, 8 deliberate errors all caught | `python infra/validate_template.py`, `python infra/mutation_test.py` |
+| CloudFormation template | VERIFIED: 13 validator rules, 8 deliberate errors all caught | `python infra/validate_template.py`, `python infra/mutation_test.py` |
 | Docker environment | VERIFIED in week 1 | `evidence/week1/docker-verification.txt` |
 | Deployment on AWS | VERIFIED on 17, 23 and 24 December, account 471211072836, us-east-1 | `evidence/week2/04-verify.txt`, `evidence/week3/after/02-verify.txt` |
 | Load tests with 200, 500 and 1,000 users | VERIFIED three times on 23 December | `evidence/week3/after/`, `after/run2/` and `load/`; `docs/load-test-plan.md` section 7 |
@@ -22,9 +22,36 @@
 | All functions together within 10 instances | VERIFIED: at most 7 at once | `evidence/week3/after/15-lambda-peak-all-functions.txt` |
 | New instances start faster | VERIFIED | `evidence/week3/after/16-start-up.txt` |
 | Grading keeps up with 1,000 users | VERIFIED: 95% of the papers graded within 1 s at 1,000 users, within 3 s at the other levels | `evidence/week3/after/11-load-1000-warm.txt` |
-| Clean-up, final report, demo video | NOT STARTED (week 4) | |
+| Exam page at `/app` | COMPLETED: 25 tests in Chrome against the real handlers, with AWS in memory | `tests/browser/`, `python tests/harness/local_server.py` |
+| `cleanup.sh --all`, which leaves nothing behind | COMPLETED: tested against a stand-in for the AWS CLI | `tests/unit/test_cleanup_script.py` |
+| Deleting the system and building it again on AWS | NOT STARTED | `scripts/run-week4.sh` |
+| Final report, demo video | NOT STARTED | |
 
 The bugs found while running on AWS are in section 2 of each weekly report, handed in separately.
+
+## Bugs found and fixed in week 4
+
+Building the page showed four faults in the API (commits `b1faec9` and `4386387`), reading
+the code once more before the lab run showed two others (`f81351d` and `57d0b37`).
+
+1. **An attempt that ran out did not count.** With one attempt allowed, a student could
+   open the paper, let the time pass and open the next one, as often as they liked. Now
+   every started attempt counts, except one that could not be graded.
+2. **A paper could be stored and never graded.** When the answers were saved but SQS
+   refused the message, every further submit was answered with `ALREADY_SUBMITTED` and
+   nothing else happened. Now such a submit puts the paper into the queue again.
+3. **The review counted the options in the order of the author**, not in the order the
+   student had seen, so `chosenIndex` pointed at the wrong text. Now it has the texts and
+   the student's own order.
+4. **A forgotten tab could hand in the wrong attempt.** The server took the newest attempt
+   whatever the answers belonged to. Now a submit can name its paper.
+5. **Two starts at the same moment gave two papers.** Neither request saw the other's
+   attempt, because the index follows the table with a short delay. A student with one
+   attempt could hand in one paper, read the right answers and hand in the other. Now both
+   requests get the same paper.
+6. **A running paper could change.** After a question was added to an open exam, or the
+   signing key was replaced, a student who opened the exam again saw another order than the
+   one the grader went by. Now every paper follows the order stored at the start.
 
 ## Bugs found and fixed in week 1
 

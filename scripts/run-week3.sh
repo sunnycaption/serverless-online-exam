@@ -10,7 +10,7 @@
 #
 # Every step writes evidence/week3/after/<step>.txt with the account, region, UTC
 # time and commit at the top, and can be repeated on its own.
-OUT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)/evidence/week3/after"
+OUT="${OUT:-$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)/evidence/week3/after}"
 source "$(dirname "${BASH_SOURCE[0]}")/run-week2.sh"
 export AWS_PAGER="" RESULTS="${OUT}"
 PY="${LOAD_PYTHON:-python3.11}"
@@ -124,7 +124,7 @@ step_expired() { run 06-expired-token expired_token; }
 step_seed() {
   export API_BASE_URL ADMIN_REGISTRATION_CODE
   API_BASE_URL="$(api_url)"; ADMIN_REGISTRATION_CODE="$(admin_code)"
-  run 07-seed-users "${PY}" load-tests/seed_users.py --users 1050
+  run 07-seed-users "${PY}" load-tests/seed_users.py --users "${SEED_USERS:-1050}"
 }
 
 # level <file> <users> <label> <warm>: a new exam, so nobody has used-up attempts, and
@@ -243,6 +243,9 @@ step_wrapup() {
   step_routes || bad=1
   return "${bad}"
 }
+
+# scripts/run-week4.sh sources this file for the functions above.
+[[ "${BASH_SOURCE[0]}" == "$0" ]] || return 0
 
 preflight
 "${PY}" -c 'import jwt, locust, pytest, requests, yaml' \

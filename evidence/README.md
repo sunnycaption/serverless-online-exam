@@ -13,7 +13,7 @@ python load-tests/analyze_results.py evidence/week3/after  # requests, latency, 
 python scripts/measured_cost.py evidence/week3/after       # cost from the CloudWatch counts
 python load-tests/concurrency_model.py --compare           # capacity model against the measured runs
 # the last three need Python 3.10 or later (python3.11 on the Learner Lab) and: pip install -r requirements-dev.txt
-python infra/validate_template.py                          # 12 rules over the template
+python infra/validate_template.py                          # 13 rules over the template
 python infra/mutation_test.py                              # 8 deliberate errors, all must be caught
 python -m pytest tests/unit -q                             # unit tests
 ```

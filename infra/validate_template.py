@@ -19,6 +19,8 @@ deploy cleanly and then misbehave:
  11. the API's OpenAPI routes match the routes registered in the handlers
  12. every Lambda proxy integration uses httpMethod POST, whatever the route's
      own method: API Gateway reaches Lambda through the Invoke API, which is POST
+ 13. the one route without a function, GET /app, reads the uploaded page from the
+     code bucket and nothing else
 
 Run: python3 infra/validate_template.py
 Exit status is 0 when every check passes, 1 otherwise.
@@ -67,6 +69,13 @@ CONFIG_ENV = {
     "grading_queue_url": "GRADING_QUEUE_URL",
     "reports_bucket": "REPORTS_BUCKET",
     "get_jwt_secret": "JWT_SECRET_PARAM",
+}
+PAGE_INTEGRATION = {
+    "type": "aws",
+    "httpMethod": "GET",
+    "credentials": {"Ref": "LabRoleArn"},
+    "uri": {"Fn::Sub": "arn:${AWS::Partition}:apigateway:${AWS::Region}:s3:path/"
+                       "${CodeBucket}/${CodeKeyWeb}"},
 }
 FUNCTION_LOGICAL_IDS = {
     "auth": "AuthFunction",
@@ -390,7 +399,11 @@ for route, operations in api_paths.items():
         if method.lower() not in ("get", "post", "put", "patch", "delete"):
             continue
         integration = operation.get("x-amazon-apigateway-integration", {})
-        uri = integration.get("Fn::Sub", "") if isinstance(integration.get("uri"), dict) else ""
+        if (method.lower(), route) == ("get", "/app"):
+            for key, expected in PAGE_INTEGRATION.items():
+                if integration.get(key) != expected:
+                    fail("GET /app: %s is %r but must be %r" % (key, integration.get(key), expected))
+            continue
         uri = integration.get("uri", {})
         uri = uri.get("Fn::Sub", "") if isinstance(uri, dict) else str(uri)
         if (str(integration.get("type", "")).lower() == "aws_proxy"

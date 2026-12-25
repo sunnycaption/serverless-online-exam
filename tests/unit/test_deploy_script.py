@@ -1,6 +1,6 @@
 """Exercise infra/deploy.sh end to end against a mock AWS CLI.
 
-deploy.sh orchestrates 23 AWS calls in a specific order, and a single malformed
+deploy.sh orchestrates 25 AWS calls in a specific order, and a single malformed
 argument costs a whole Learner Lab session to discover. AWS endpoints are not
 reachable from the development environment, so this test substitutes a mock CLI
 (tests/harness/mock_aws.py) that answers every call and records the exact
@@ -14,63 +14,38 @@ a command line.
 It does not verify that AWS accepts any of it; only a real deployment shows
 that.
 """
-import json
 import os
 import re
 import shutil
-import subprocess
-import sys
 
 import pytest
 
+from harness import mock_aws
+
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-DEPLOY = os.path.join(ROOT, "infra", "deploy.sh")
-MOCK = os.path.join(ROOT, "tests", "harness", "mock_aws.py")
 
 pytestmark = pytest.mark.skipif(
-    os.name == "nt" or not shutil.which("bash"),
+    not (shutil.which("bash") and shutil.which("zip")),
     reason="deploy.sh needs a Linux shell with zip and python3; run this in the lab terminal",
 )
+
+# iam:GetRole denied, nothing created yet, the last clean-up not long ago.
+NEW_ACCOUNT = {"MOCK_AWS_FAIL_GETROLE": "1", "MOCK_AWS_NO_SECRET": "1", "MOCK_AWS_NO_BUCKET": "1",
+               "MOCK_AWS_NO_STACK": "1", "MOCK_AWS_NAME_TAKEN": "2"}
 
 
 @pytest.fixture(scope="module")
 def deploy_run(tmp_path_factory):
     """Run deploy.sh once with a mock CLI; return its output and the call log."""
-    return run_deploy(tmp_path_factory.mktemp("deploy"), alert_email="student@example.com")
+    return mock_aws.run_script("deploy.sh", tmp_path_factory.mktemp("deploy"),
+                               ALERT_EMAIL="student@example.com", **NEW_ACCOUNT)
 
 
-def run_deploy(work, alert_email):
-    log = work / "calls.jsonl"
-    bindir = work / "bin"
-    bindir.mkdir()
-    shim = bindir / "aws"
-    # The shebang names this interpreter by absolute path rather than going
-    # through /usr/bin/env, so the shim also works in a minimal container where
-    # env may only exist at /bin/env.
-    shim.write_text("#!%s\n%s" % (sys.executable, open(MOCK, encoding="utf-8").read()))
-    shim.chmod(0o755)
-
-    env = dict(os.environ)
-    env.update({
-        "PATH": "%s:%s" % (bindir, os.environ.get("PATH", "")),
-        "MOCK_AWS_LOG": str(log),
-        # Reproduce the Learner Lab: iam:GetRole denied, nothing created yet.
-        "MOCK_AWS_FAIL_GETROLE": "1",
-        "MOCK_AWS_NO_SECRET": "1",
-        "MOCK_AWS_NO_BUCKET": "1",
-        "AWS_REGION": "us-east-1",
-        "OWNER_TAG": "24110059",
-        "ALERT_EMAIL": alert_email,
-    })
-    completed = subprocess.run(["bash", DEPLOY], cwd=ROOT, env=env,
-                               capture_output=True, text=True, timeout=600)
-    calls = []
-    if log.exists():
-        for line in log.read_text().splitlines():
-            entry = json.loads(line)
-            if entry and entry[0] != "__note__":
-                calls.append(entry)
-    return completed, calls
+@pytest.fixture(scope="module")
+def second_run(tmp_path_factory):
+    """The stack exists, no e-mail address is given and the dashboard is switched off."""
+    return mock_aws.run_script("deploy.sh", tmp_path_factory.mktemp("again"),
+                               ALERT_EMAIL="", DASHBOARD="off")
 
 
 def find(calls, *prefix):
@@ -148,10 +123,42 @@ def test_template_defaults_reach_an_existing_stack(deploy_run):
     assert overrides["ApiThrottleRateLimit"] == "100"
 
 
-def test_alert_email_is_left_alone_when_not_given(tmp_path):
+def test_alert_email_is_left_alone_when_not_given(second_run):
     """Passing an empty AlertEmail would delete a subscription already confirmed."""
-    _, calls = run_deploy(tmp_path, alert_email="")
+    _, calls = second_run
     assert "AlertEmail" not in _overrides(find(calls, "cloudformation", "deploy")[1])
+
+
+def test_the_dashboard_is_there_by_default(deploy_run):
+    _, calls = deploy_run
+    assert _overrides(find(calls, "cloudformation", "deploy")[1])["DashboardEnabled"] == "on"
+
+
+def test_the_dashboard_can_be_switched_off(second_run):
+    """It is most of what the platform costs while nobody sits an exam."""
+    _, calls = second_run
+    assert _overrides(find(calls, "cloudformation", "deploy")[1])["DashboardEnabled"] == "off"
+
+
+def changes(calls):
+    return [call for call in calls if call[1:] and call[1].startswith(("create", "put", "deploy", "cp"))]
+
+
+def test_a_misspelt_dashboard_setting_stops_before_anything_changes(tmp_path):
+    completed, calls = mock_aws.run_script("deploy.sh", tmp_path, DASHBOARD="false")
+    assert completed.returncode != 0
+    assert "DASHBOARD" in completed.stderr
+    assert not changes(calls)
+
+
+def test_a_bucket_left_by_a_deleted_stack_stops_before_anything_changes(tmp_path):
+    """The reports bucket outlives the stack under a fixed name, so CloudFormation would
+    fail to create it after some minutes and roll everything back."""
+    completed, calls = mock_aws.run_script("deploy.sh", tmp_path, MOCK_AWS_NO_STACK="1")
+    assert completed.returncode != 0
+    assert "serverless-online-exam-dev-reports-123456789012" in completed.stderr
+    assert "infra/cleanup.sh --all" in completed.stderr
+    assert not changes(calls)
 
 
 def test_no_secret_is_ever_passed_on_a_command_line(deploy_run):
@@ -194,7 +201,7 @@ def test_code_is_uploaded_under_content_hash_keys(deploy_run):
     """A fixed S3 key would leave CloudFormation seeing no change and the old
     code still running, which is a silent and very confusing failure."""
     _, calls = deploy_run
-    uploads = [call for call in calls if call[:2] == ["s3", "cp"]]
+    uploads = [call for call in calls if call[:2] == ["s3", "cp"] and call[2].endswith(".zip")]
     assert len(uploads) == 5, "expected five function zips, got %d" % len(uploads)
     keys = [call[3] for call in uploads]
     for key in keys:
@@ -206,6 +213,15 @@ def test_code_is_uploaded_under_content_hash_keys(deploy_run):
         value = overrides["CodeKey%s" % name]
         assert any(value in key for key in keys), (
             "CodeKey%s=%s does not match any uploaded object" % (name, value))
+
+
+def test_the_page_is_uploaded_as_html_and_handed_to_the_template(deploy_run):
+    _, calls = deploy_run
+    [upload] = [call for call in calls if call[:2] == ["s3", "cp"] and call[2].endswith("web/index.html")]
+    key = _overrides(find(calls, "cloudformation", "deploy")[1])["CodeKeyWeb"]
+    assert re.fullmatch(r"web/dev/index-[0-9a-f]{16}\.html", key)
+    assert upload[3] == "s3://serverless-online-exam-code-123456789012-us-east-1/" + key
+    assert upload[upload.index("--content-type") + 1] == "text/html; charset=utf-8"
 
 
 def test_code_bucket_is_created_private_and_encrypted(deploy_run):
@@ -221,39 +237,20 @@ def test_code_bucket_is_created_private_and_encrypted(deploy_run):
     assert find(calls, "s3api", "put-bucket-tagging")[0] >= 0
 
 
-def _mock_bin(tmp_path):
-    """Install the mock CLI as `aws` on PATH and return the directory."""
-    bindir = tmp_path / "bin"
-    bindir.mkdir(exist_ok=True)
-    shim = bindir / "aws"
-    shim.write_text("#!%s\n%s" % (sys.executable, open(MOCK, encoding="utf-8").read()))
-    shim.chmod(0o755)
-    return bindir
+def test_a_bucket_name_that_is_not_free_yet_is_waited_for(deploy_run):
+    completed, calls = deploy_run
+    assert completed.returncode == 0, completed.stdout[-3000:] + completed.stderr[-3000:]
+    assert [call[:2] for call in calls].count(["s3api", "create-bucket"]) == 3
 
 
 def test_region_outside_the_allowed_set_is_refused(tmp_path):
     """The assignment permits only us-east-1 and us-west-2. The mock CLI is on
     PATH so the script gets past its CLI-presence check and actually reaches the
     region guard."""
-    env = dict(os.environ)
-    env.update({
-        "PATH": "%s:%s" % (_mock_bin(tmp_path), os.environ.get("PATH", "")),
-        "MOCK_AWS_LOG": str(tmp_path / "calls.jsonl"),
-        "AWS_REGION": "eu-west-1",
-        "OWNER_TAG": "24110059",
-    })
-    completed = subprocess.run(["bash", DEPLOY], cwd=ROOT, env=env,
-                               capture_output=True, text=True, timeout=120)
+    completed, calls = mock_aws.run_script("deploy.sh", tmp_path, AWS_REGION="eu-west-1")
     assert completed.returncode != 0
-    combined = completed.stdout + completed.stderr
-    assert "not permitted" in combined, combined[-1500:]
-    # And it must refuse before touching anything.
-    log = tmp_path / "calls.jsonl"
-    calls = [json.loads(line) for line in log.read_text().splitlines()] if log.exists() else []
-    mutating = [c for c in calls if any(verb in " ".join(c)
-                                        for verb in ("create-bucket", "put-parameter",
-                                                     "deploy", "cp"))]
-    assert not mutating, "the region guard fired too late: %s" % mutating
+    assert "not permitted" in completed.stderr, completed.stderr[-1500:]
+    assert not changes(calls), "the region guard fired too late"
 
 
 def test_deploy_prints_the_evidence_fields(deploy_run):

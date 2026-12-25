@@ -87,9 +87,11 @@ ATTEMPT = {
     #   start: exam GetItem, userExam-index query,
     #          questions Query (20 q x ~0.3 KB = 6 KB)         4
     #   submit: userExam-index query + consistent GetItem      2
-    #   results x3: GetItem on an item that grows to ~5 KB     6
-    #   grading: submission + exam + question bank with keys    4
-    "ddb_rru": 23,
+    #   results x3: GetItem on an item that grows to ~5 KB,
+    #          and the questions once, for the graded result   7
+    #   grading: submission, and a 6.2th of the exam and the
+    #          question bank with keys, read once per batch    2
+    "ddb_rru": 22,
     # DynamoDB write request units. GSI projections are the reason this is not
     # larger: userExam-index projects 3 attributes and exam-index projects 12,
     # so index updates cost about 1 WRU each instead of mirroring the whole

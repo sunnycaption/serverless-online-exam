@@ -110,7 +110,8 @@ def test_a_run_never_starts_with_tokens_that_expire_in_it(tmp_path, monkeypatch,
     seed = tmp_path / "tokens.json"
     seed.write_text(json.dumps({"examId": "old", "tokens": [{"token": token}]}), encoding="utf-8")
     monkeypatch.setattr(seed_users, "TOKENS_PATH", str(seed))
-    monkeypatch.setattr(seed_users, "ensure_exam", lambda *args: "new")
+    monkeypatch.setattr(seed_users, "admin_session", lambda *args: None)
+    monkeypatch.setattr(seed_users, "publish_exam", lambda *args: "new")
     monkeypatch.setattr(sys, "argv", ["seed_users.py", "--base-url", "https://api.test",
                                       "--admin-code", "x", "--reuse-tokens"])
     if starts:

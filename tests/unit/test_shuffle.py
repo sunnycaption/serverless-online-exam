@@ -119,6 +119,16 @@ def test_valid_positions_resolve():
     assert [shuffle.resolve_original_index(displayed, i) for i in range(4)] == [2, 0, 3, 1]
 
 
+def test_displayed_position_is_the_way_back():
+    displayed = [2, 0, 3, 1]
+    for position in range(4):
+        original = shuffle.resolve_original_index(displayed, position)
+        assert shuffle.displayed_position(displayed, original) == position
+    # Left blank, or an option that is not on the paper.
+    assert shuffle.displayed_position(displayed, None) is None
+    assert shuffle.displayed_position(displayed, 7) is None
+
+
 def test_derive_seed_requires_bytes():
     with pytest.raises(TypeError):
         shuffle.derive_seed("string-secret", "sub_1", "questions")

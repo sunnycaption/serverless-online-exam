@@ -12,7 +12,7 @@
     .tb  { font-size:14px; fill:#111; font-weight:bold; }
     .ts  { font-size:11px; fill:#555; }
     .tm  { font-size:11px; fill:#333; font-family:"DejaVu Sans Mono", monospace; }
-    .h   { font-size:12px; fill:#666; font-weight:bold; letter-spacing:1.2px; paint-order:stroke; stroke:#fafafa; stroke-width:6px; }
+    .h   { font-size:12px; fill:#666; font-weight:bold; letter-spacing:1.2px; paint-order:stroke; stroke:#fafafa; stroke-width:4px; }
     .box { fill:#fff; stroke:#333; stroke-width:1.5; }
     .grp { fill:#fafafa; stroke:#bbb; stroke-width:1; stroke-dasharray:4 3; }
     .ln  { stroke:#333; stroke-width:1.5; fill:none; marker-end:url(#a); }
@@ -22,21 +22,29 @@
 
   <rect x="0" y="0" width="1120" height="1180" fill="#ffffff"/>
   <text x="24" y="30" class="tb" font-size="18">Serverless Online Multiple-Choice Exam Platform — Kiến trúc hệ thống</text>
-  <text x="24" y="50" class="ts">Lê Thị Thanh Thúy · MSSV 24110059 · Nhóm Capstone · Tuần 3/4 · Region us-east-1</text>
+  <text x="24" y="50" class="ts">Lê Thị Thanh Thúy · MSSV 24110059 · Nhóm Capstone · Tuần 4/4 · Region us-east-1</text>
   <line x1="24" y1="62" x2="1096" y2="62" stroke="#ccc" stroke-width="1"/>
 
   <!-- CLIENT -->
   <rect x="430" y="82" width="260" height="46" rx="4" class="box"/>
   <text x="560" y="103" class="tb" text-anchor="middle">Client</text>
-  <text x="560" y="119" class="ts" text-anchor="middle">Trình duyệt / Locust (kiểm thử tải)</text>
+  <text x="560" y="119" class="ts" text-anchor="middle">Trình duyệt của sinh viên / Locust (đo tải)</text>
   <line x1="560" y1="128" x2="560" y2="158" class="ln"/>
   <text x="572" y="147" class="lbl">HTTPS</text>
 
   <!-- API GATEWAY -->
-  <rect x="190" y="160" width="740" height="60" rx="4" class="box"/>
-  <text x="560" y="182" class="tb" text-anchor="middle">Amazon API Gateway — REST API (Regional)</text>
-  <text x="560" y="201" class="ts" text-anchor="middle">12 endpoint · giới hạn 100 request/giây cho cả stage, 40 request/giây cho mỗi route start, submit, results</text>
-  <text x="560" y="214" class="ts" text-anchor="middle">Vượt giới hạn hoặc Lambda hết chỗ đều trả 429; khi Lambda hết chỗ có thêm mã SERVER_BUSY và Retry-After</text>
+  <rect x="190" y="160" width="700" height="60" rx="4" class="box"/>
+  <text x="540" y="182" class="tb" text-anchor="middle">Amazon API Gateway — REST API (Regional)</text>
+  <text x="540" y="201" class="ts" text-anchor="middle">12 endpoint · giới hạn 100 request/giây cho cả stage, 40 request/giây cho mỗi route start, submit, results</text>
+  <text x="540" y="214" class="ts" text-anchor="middle">Vượt giới hạn hoặc Lambda hết chỗ đều trả 429; khi Lambda hết chỗ có thêm mã SERVER_BUSY và Retry-After</text>
+
+  <!-- PAGE -->
+  <rect x="936" y="160" width="160" height="60" rx="4" class="box"/>
+  <text x="1016" y="180" class="tb" text-anchor="middle">S3: trang thi</text>
+  <text x="1016" y="197" class="ts" text-anchor="middle">1 tệp HTML, bucket riêng tư</text>
+  <text x="1016" y="211" class="ts" text-anchor="middle">Không qua Lambda</text>
+  <line x1="890" y1="190" x2="934" y2="190" class="ln"/>
+  <text x="911" y="183" class="lbl" text-anchor="middle">/app</text>
 
   <!-- LAMBDA GROUP -->
   <rect x="24" y="246" width="1072" height="150" rx="6" class="grp"/>
@@ -117,7 +125,7 @@
   <!-- S3 + SSM -->
   <rect x="716" y="424" width="380" height="94" rx="6" class="grp"/>
   <rect x="736" y="456" width="166" height="50" rx="4" class="box"/>
-  <text x="819" y="475" class="tb" text-anchor="middle">Amazon S3</text>
+  <text x="819" y="475" class="tb" text-anchor="middle">S3: báo cáo</text>
   <text x="819" y="492" class="ts" text-anchor="middle">Riêng tư · AES256 · chỉ TLS</text>
   <rect x="916" y="456" width="162" height="50" rx="4" class="box"/>
   <text x="997" y="475" class="tb" text-anchor="middle">SSM Parameter</text>
@@ -147,7 +155,7 @@
   <text x="40" y="750" class="h">GIÁM SÁT VÀ CẢNH BÁO</text>
   <rect x="44" y="764" width="500" height="80" rx="4" class="box"/>
   <text x="294" y="786" class="tb" text-anchor="middle">Amazon CloudWatch</text>
-  <text x="294" y="805" class="ts" text-anchor="middle">12 cảnh báo · 1 dashboard · log giữ 7 ngày</text>
+  <text x="294" y="805" class="ts" text-anchor="middle">12 cảnh báo · 1 dashboard, tắt được khi không thi · log giữ 7 ngày</text>
   <text x="294" y="822" class="ts" text-anchor="middle">Theo dõi: Lambda Throttles, Errors, Duration p95,</text>
   <text x="294" y="836" class="ts" text-anchor="middle">API 4XX/5XX, tồn đọng hàng đợi, DLQ</text>
   <rect x="596" y="764" width="480" height="80" rx="4" class="box"/>
@@ -162,22 +170,22 @@
   <!-- FLOW -->
   <rect x="24" y="886" width="1072" height="126" rx="6" fill="#f4f4f4" stroke="#999"/>
   <text x="40" y="906" class="h">LUỒNG MỘT LƯỢT THI</text>
-  <text x="44" y="928" class="t">1. POST /auth/login — trả JWT có hiệu lực 1 giờ.</text>
+  <text x="44" y="928" class="t">1. GET /app — trả trang thi. POST /auth/login — trả JWT có hiệu lực 1 giờ.</text>
   <text x="44" y="948" class="t">2. POST /exams/{examId}/start — server dựng đề theo thứ tự riêng của lượt thi; gọi lại trả đúng đề cũ nên tải lại trang không mất bài.</text>
-  <text x="44" y="968" class="t">3. POST /exams/{examId}/submit — chuyển trạng thái bằng ghi có điều kiện (bấm 2 lần chỉ tính 1 lần), đẩy 1 message vào SQS, trả 202 ngay.</text>
+  <text x="44" y="968" class="t">3. POST /exams/{examId}/submit — hết giờ trang tự nộp; ghi có điều kiện (bấm 2 lần chỉ tính 1 lần), đẩy 1 message vào SQS, trả 202 ngay.</text>
   <text x="44" y="988" class="t">4. Worker chấm điểm — ghi kết quả với điều kiện attribute_not_exists(gradedAt) nên nhận trùng message vẫn chỉ chấm một lần.</text>
   <text x="44" y="1006" class="t">5. GET /results/{submissionId} — trả trạng thái "đang chấm" cho tới khi xong; chỉ khi đó mới lộ đáp án đúng.</text>
 
   <!-- CONSTRAINTS -->
   <rect x="24" y="1032" width="1072" height="126" rx="6" fill="#fff" stroke="#333" stroke-width="1.5"/>
   <text x="40" y="1052" class="h">RÀNG BUỘC ĐỀ BÀI VÀ AWS LEARNER LAB ĐÃ TUÂN THỦ</text>
-  <text x="44" y="1074" class="t">· Không tạo IAM Role/User — toàn bộ 5 function dùng LabRole có sẵn. Bộ kiểm tra template tự động từ chối nếu có IAM resource.</text>
+  <text x="44" y="1074" class="t">· Không tạo IAM Role/User — 5 function và API Gateway dùng LabRole có sẵn. Bộ kiểm tra template tự động từ chối nếu có IAM resource.</text>
   <text x="44" y="1094" class="t">· Giới hạn 10 Lambda đồng thời — ReservedConcurrentExecutions của 5 function cộng lại đúng 10; bộ kiểm tra template từ chối nếu vượt.</text>
   <text x="44" y="1114" class="t">· Không dùng VPC — tránh phí NAT Gateway khoảng 32 USD/tháng; các hàm chỉ gọi API công khai của AWS.</text>
   <text x="44" y="1134" class="t">· Chỉ dùng region us-east-1 / us-west-2 · Mọi tài nguyên gắn tag Project và Owner · Tự cài JWT, không dùng Amazon Cognito.</text>
-  <text x="44" y="1152" class="ts">Cập nhật 23/12/2026 theo infra/template-week1.yaml.</text>
+  <text x="44" y="1152" class="ts">Cập nhật 25/12/2026 theo infra/template-week1.yaml.</text>
   <!-- headings last, so the arrows pass behind them -->
-  <text x="40" y="262" class="h">AWS LAMBDA · Python 3.12 · LabRole · KHÔNG VPC · KHÔNG LAYER · TỔNG 10 INSTANCE</text>
-  <text x="40" y="440" class="h">LƯU TRỮ · DYNAMODB ON-DEMAND · MÃ HOÁ SSE</text>
-  <text x="732" y="440" class="h">LƯU TRỮ ĐỐI TƯỢNG VÀ BÍ MẬT</text>
+  <text x="40" y="261" class="h">AWS LAMBDA · Python 3.12 · LabRole · KHÔNG VPC · KHÔNG LAYER · TỔNG 10 INSTANCE</text>
+  <text x="40" y="438" class="h">LƯU TRỮ · DYNAMODB ON-DEMAND · MÃ HOÁ SSE</text>
+  <text x="732" y="438" class="h">LƯU TRỮ ĐỐI TƯỢNG VÀ BÍ MẬT</text>
 </svg>

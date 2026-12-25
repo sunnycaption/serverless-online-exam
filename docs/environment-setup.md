@@ -28,6 +28,7 @@ Do not reinstall a tool that is already working.
 | `curl` | `infra/verify.sh` | yes |
 | Docker Desktop | reproducible test environment | recommended |
 | VS Code | editing | recommended |
+| Google Chrome and `pip install playwright` | `tests/browser`, skipped without them | no |
 | **AWS SAM CLI** | — | **no** |
 | Node.js | — | no |
 

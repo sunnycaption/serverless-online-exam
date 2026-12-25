@@ -17,10 +17,10 @@ how single-table designs end up with indexes nobody queries.
 | A3 | Register: create a user, rejecting duplicate emails atomically | Rare | `users` TransactWriteItems, two conditional puts |
 | A4 | List exams with a given status, newest first | Moderate | `exams` GSI `status-index` |
 | A5 | Fetch one exam's metadata | Every `/start` | `exams` GetItem |
-| A6 | Fetch every question for an exam, without the answer key | Every `/start` | `questions` Query on `examId` + `ProjectionExpression` |
-| A7 | Fetch every question for an exam, with the answer key | Once per grading | `questions` Query on `examId` |
+| A6 | Fetch every question for an exam, without the answer key | Every `/start`, and once per graded result | `questions` Query on `examId` + `ProjectionExpression` |
+| A7 | Fetch every question for an exam, with the answer key | Once per exam and grading batch | `questions` Query on `examId` |
 | A8 | Find this student's attempts at this exam | Every `/start` and `/submit` | `submissions` GSI `userExam-index` |
-| A9 | Fetch one submission in full, consistently | Every `/submit`, `/results`, grading | `submissions` GetItem, `ConsistentRead` |
+| A9 | Fetch one submission in full, consistently | Every `/submit`, `/results`, grading, and a `/start` that goes on with a running attempt | `submissions` GetItem, `ConsistentRead` |
 | A10 | List every finished submission for an exam | CSV export, stats | `submissions` GSI `exam-index` |
 | A11 | Resolve names and emails for an export | CSV export | `users` BatchGetItem, up to 100 keys per call |
 
@@ -113,11 +113,11 @@ PK `submissionId`. TTL on `ttl`, 90 days.
 
 | Attribute | Type | Notes |
 |---|---|---|
-| `submissionId` (PK) | S | `sub_<uuid4hex>` |
+| `submissionId` (PK) | S | `sub_` and 32 hex digits: an HMAC of student, exam and `attemptNo` with the signing key |
 | `examId`, `userId` | S | |
 | `userExamKey` | S | `<userId>#<examId>`, the `userExam-index` partition key |
 | `status` | S | `in_progress`, `submitted`, `graded`, `failed` |
-| `attemptNo` | N | |
+| `attemptNo` | N | counts from 1 for each student and exam |
 | `startedAt`, `expiresAt`, `submittedAt`, `gradedAt` | S | ISO-8601 UTC |
 | `questionOrder` | L | the served order, persisted for audit and grading |
 | `optionOrders` | M | `questionId` to permutation of original indices |
@@ -136,6 +136,11 @@ more. Code that needs `optionOrders` or `questionOrder` then does a strongly
 consistent `GetItem` on the base table. That matters for correctness as much as
 cost: scoring a paper from an eventually consistent index copy could read a
 stale permutation and grade against the wrong option mapping.
+
+The index follows the table with a short delay, so it cannot stop two starts at the
+same moment. The key does: both requests work out the same `submissionId`, and
+`attribute_not_exists(submissionId)` lets only one of them create it. The other gets
+the paper that is already there.
 
 #### `exam-index`
 
@@ -160,7 +165,7 @@ billed from the first request.
 Measured per attempt (derivation in `scripts/cost_model.py`):
 
 * **17 write request units** — 1 login counter, 3 start, 5 submit, 8 grading
-* **23 read request units** — 5 auth checks, 2 login, 4 start, 2 submit, 6 result polls, 4 grading
+* **22 read request units** — 5 auth checks, 2 login, 4 start, 2 submit, 7 result polls, 2 grading
 
 The projection choice is visible in that write figure. With `ProjectionType: ALL`
 on both submission indexes, each index would mirror the full item, including

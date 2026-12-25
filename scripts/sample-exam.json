@@ -1,0 +1,69 @@
+{
+  "title": "Điện toán đám mây, giữa kỳ",
+  "description": "Mười câu về các dịch vụ dùng trong đề tài.",
+  "durationMinutes": 15,
+  "passScore": 50,
+  "maxAttempts": 1,
+  "questions": [
+    {
+      "text": "Dịch vụ nào chạy mã mà bạn không phải quản lý máy chủ?",
+      "options": ["Amazon EC2", "AWS Lambda", "Amazon Lightsail", "Amazon ECS trên EC2"],
+      "answerIndex": 1,
+      "explanation": "Lambda tự cấp và thu hồi nơi chạy mã. Ba dịch vụ còn lại vẫn có máy chủ do bạn quản lý."
+    },
+    {
+      "text": "Dịch vụ nào là hàng đợi tin nhắn?",
+      "options": ["Amazon SNS", "Amazon SES", "Amazon SQS", "Amazon S3"],
+      "answerIndex": 2,
+      "explanation": "SNS gửi thông báo tới nhiều nơi cùng lúc, SQS giữ tin cho tới khi có nơi xử lý."
+    },
+    {
+      "text": "DynamoDB thuộc loại cơ sở dữ liệu nào?",
+      "options": ["Quan hệ (SQL)", "NoSQL dạng khoá và giá trị", "Đồ thị", "Chuỗi thời gian"],
+      "answerIndex": 1,
+      "explanation": "DynamoDB lưu và tìm từng mục theo khoá, không nối bảng như SQL."
+    },
+    {
+      "text": "Một lần chạy của hàm Lambda kéo dài tối đa bao lâu?",
+      "options": ["30 giây", "5 phút", "15 phút", "1 giờ"],
+      "answerIndex": 2,
+      "explanation": "Giới hạn là 900 giây. Việc dài hơn phải chia nhỏ hoặc chạy ở dịch vụ khác."
+    },
+    {
+      "text": "API Gateway trả mã nào khi từ chối yêu cầu vì vượt giới hạn tốc độ?",
+      "options": ["401", "403", "429", "503"],
+      "answerIndex": 2,
+      "explanation": "429 nghĩa là quá nhiều yêu cầu. Bên gọi nên đợi một chút rồi gửi lại."
+    },
+    {
+      "text": "Hàng đợi thư chết (dead-letter queue) dùng để làm gì?",
+      "options": ["Giữ lại tin nhắn đã xử lý hỏng nhiều lần", "Xoá tin nhắn cũ mỗi ngày", "Gửi cảnh báo qua email", "Tăng tốc độ gửi tin"],
+      "answerIndex": 0,
+      "explanation": "Tin hỏng được tách ra để kiểm tra sau, các tin khác vẫn được xử lý bình thường."
+    },
+    {
+      "text": "Dịch vụ nào giữ log, số liệu và gửi cảnh báo khi hệ thống có vấn đề?",
+      "options": ["AWS CloudTrail", "AWS Config", "Amazon Athena", "Amazon CloudWatch"],
+      "answerIndex": 3,
+      "explanation": "CloudTrail ghi lại ai đã gọi API nào, còn log, số liệu và cảnh báo nằm ở CloudWatch."
+    },
+    {
+      "text": "Mô hình nào cho thuê máy ảo, còn hệ điều hành và phần mềm do người thuê quản lý?",
+      "options": ["IaaS", "PaaS", "SaaS", "FaaS"],
+      "answerIndex": 0,
+      "explanation": "EC2 là IaaS. Với PaaS và SaaS, nhà cung cấp lo thêm hệ điều hành hoặc lo cả phần mềm."
+    },
+    {
+      "text": "Một Region của AWS gồm những gì?",
+      "options": ["Một trung tâm dữ liệu duy nhất", "Các máy chủ CDN đặt ở nhiều nước", "Một mạng riêng ảo (VPC)", "Nhiều Availability Zone tách biệt nhau"],
+      "answerIndex": 3,
+      "explanation": "Mỗi Availability Zone có điện và mạng riêng, nên một zone hỏng thì zone khác vẫn chạy."
+    },
+    {
+      "text": "Trả tiền theo mức dùng (pay as you go) nghĩa là gì?",
+      "options": ["Dùng bao nhiêu trả bấy nhiêu, không phải mua máy trước", "Trả một khoản cố định mỗi năm", "Chỉ trả tiền khi hệ thống gặp lỗi", "Trả trước rồi được hoàn phần dư"],
+      "answerIndex": 0,
+      "explanation": "Không ai dùng thì gần như không tốn tiền, đó là lý do đề tài chọn kiến trúc serverless."
+    }
+  ]
+}

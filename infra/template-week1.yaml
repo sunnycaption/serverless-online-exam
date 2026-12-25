@@ -1,6 +1,6 @@
 AWSTemplateFormatVersion: "2010-09-09"
 Description: >-
-  Serverless Online Multiple-Choice Exam Platform - Week 1 foundation.
+  Serverless Online Multiple-Choice Exam Platform.
   API Gateway (REST) + Lambda + DynamoDB + SQS/DLQ + S3 + SNS + CloudWatch.
   Written as plain CloudFormation on purpose: it deploys with the AWS CLI alone,
   needs no SAM CLI or container build, and creates no IAM roles, so it works
@@ -9,7 +9,8 @@ Description: >-
 # ---------------------------------------------------------------------------
 # Learner Lab constraints honoured by this template
 #   * No AWS::IAM::Role / User / Policy resources. Every Lambda uses the
-#     pre-existing LabRole, passed in as a parameter.
+#     pre-existing LabRole, passed in as a parameter. So does API Gateway when it
+#     reads the exam page from S3.
 #   * No VPC, so no NAT Gateway charge. The functions only talk to AWS APIs
 #     over public endpoints, which needs no VPC.
 #   * No API Gateway stage LoggingLevel. Execution logging requires an
@@ -44,7 +45,7 @@ Parameters:
 
   CodeBucket:
     Type: String
-    Description: S3 bucket holding the function zips (created by deploy.sh).
+    Description: S3 bucket holding the function zips and the exam page (created by deploy.sh).
 
   CodeKeyAuth:
     Type: String
@@ -56,6 +57,9 @@ Parameters:
     Type: String
   CodeKeyReports:
     Type: String
+  CodeKeyWeb:
+    Type: String
+    Description: Key of web/index.html in that bucket. API Gateway returns it at /app.
 
   JwtSecretParam:
     Type: String
@@ -128,6 +132,14 @@ Parameters:
       AWS sends a confirmation link that must be clicked; until then the
       subscription stays PendingConfirmation and no mail is delivered.
 
+  DashboardEnabled:
+    Type: String
+    Default: "on"
+    AllowedValues: ["on", "off"]
+    Description: >-
+      A dashboard costs 3 USD a month whether or not anybody looks at it. Switch
+      it off while there is no exam.
+
   LogRetentionDays:
     Type: Number
     Default: 7
@@ -150,6 +162,7 @@ Conditions:
   HasAlertEmail: !Not [!Equals [!Ref AlertEmail, ""]]
   HasSecretParam: !Not [!Equals [!Ref JwtSecretParam, ""]]
   HasAdminCodeParam: !Not [!Equals [!Ref AdminCodeParam, ""]]
+  HasDashboard: !Equals [!Ref DashboardEnabled, "on"]
 
 Mappings:
   Runtime:
@@ -885,9 +898,53 @@ Resources:
                 payloadFormatVersion: "1.0"
                 uri: !Sub "arn:${AWS::Partition}:apigateway:${AWS::Region}:lambda:path/2015-03-31/functions/${ReportsFunction.Arn}/invocations"
 
+          # The exam page, read from the private code bucket. It has the same address
+          # as the API, so no CORS, and opening it takes none of the 10 Lambda instances.
+          /app:
+            get:
+              responses:
+                "200":
+                  description: the exam page
+                  headers:
+                    Content-Type: {schema: {type: string}}
+                    Cache-Control: {schema: {type: string}}
+                    X-Content-Type-Options: {schema: {type: string}}
+                    X-Frame-Options: {schema: {type: string}}
+                    Referrer-Policy: {schema: {type: string}}
+                    Strict-Transport-Security: {schema: {type: string}}
+                "502":
+                  description: S3 did not return the page
+                  headers:
+                    Content-Type: {schema: {type: string}}
+              x-amazon-apigateway-integration:
+                type: aws
+                httpMethod: GET
+                credentials: !Ref LabRoleArn
+                uri: !Sub "arn:${AWS::Partition}:apigateway:${AWS::Region}:s3:path/${CodeBucket}/${CodeKeyWeb}"
+                responses:
+                  "200":
+                    statusCode: "200"
+                    responseParameters:
+                      method.response.header.Content-Type: "'text/html; charset=utf-8'"
+                      method.response.header.Cache-Control: "'no-store'"
+                      method.response.header.X-Content-Type-Options: "'nosniff'"
+                      method.response.header.X-Frame-Options: "'DENY'"
+                      method.response.header.Referrer-Policy: "'no-referrer'"
+                      method.response.header.Strict-Transport-Security: "'max-age=31536000; includeSubDomains'"
+                  # S3 describes an error in XML that names the bucket and the key.
+                  default:
+                    statusCode: "502"
+                    responseParameters:
+                      method.response.header.Content-Type: "'application/json'"
+                    responseTemplates:
+                      application/json: >-
+                        {"error":{"code":"PAGE_UNAVAILABLE","message":"The exam page could not be read."}}
+                      application/xml: >-
+                        {"error":{"code":"PAGE_UNAVAILABLE","message":"The exam page could not be read."}}
+
   # A Deployment is an immutable snapshot of the API. Changing the OpenAPI body
-  # without replacing this resource would leave the stage serving the old
-  # definition, so deploy.sh passes a changing ApiRevision to force a new one.
+  # without replacing this resource leaves the stage serving the old definition,
+  # so deploy.sh creates another one after every stack update.
   ApiDeployment:
     Type: AWS::ApiGateway::Deployment
     Properties:
@@ -1242,6 +1299,7 @@ Resources:
   # -------------------------------------------------------------------------
   Dashboard:
     Type: AWS::CloudWatch::Dashboard
+    Condition: HasDashboard
     Properties:
       DashboardName: !Sub "${ProjectName}-${Stage}"
       DashboardBody: !Sub |
@@ -1341,6 +1399,10 @@ Outputs:
     Export:
       Name: !Sub "${AWS::StackName}-ApiBaseUrl"
 
+  PageUrl:
+    Description: Where students sit the exam.
+    Value: !Sub "https://${RestApi}.execute-api.${AWS::Region}.amazonaws.com/${Stage}/app"
+
   RestApiId:
     Value: !Ref RestApi
 
@@ -1372,6 +1434,7 @@ Outputs:
       - "No AlertEmail given, so no email subscription was created."
 
   DashboardUrl:
+    Condition: HasDashboard
     Value: !Sub "https://${AWS::Region}.console.aws.amazon.com/cloudwatch/home?region=${AWS::Region}#dashboards:name=${ProjectName}-${Stage}"
 
   FunctionNames:

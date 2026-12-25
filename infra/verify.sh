@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Verify the deployed Week 1 foundation and print evidence for the report.
+# Verify the deployed platform and print evidence for the report.
 #
 # Every line of output is a fact read back from AWS, not an assumption. Run it
 # right after deploy.sh and capture the output as evidence; it includes the
@@ -30,7 +30,7 @@ check() { # check <description> <expected> <actual>
 }
 
 printf '========================================================\n'
-printf ' Week 1 verification\n'
+printf ' Verification of the deployed platform\n'
 printf ' Stack:   %s\n' "${STACK}"
 printf ' Region:  %s\n' "${REGION}"
 printf ' Time:    %s UTC\n' "$(date -u '+%Y-%m-%d %H:%M:%S')"
@@ -244,6 +244,9 @@ if [[ -n "${API_URL}" ]]; then
   check "POST /auth/register with invalid input" "400" "${CODE}"
   CODE="$(curl -s -o /dev/null -w '%{http_code}' "${API_URL}/no-such-route")"
   info "GET an unknown route returned ${CODE} (403 or 404 are both normal for API Gateway)"
+  PAGE="$(curl -s -w '\n%{http_code}' "${API_URL}/app")"
+  check "GET /app, the exam page" "200" "${PAGE##*$'\n'}"
+  check "title of the exam page" "Thi trắc nghiệm" "$(sed -n 's:.*<title>\(.*\)</title>.*:\1:p' <<< "${PAGE}")"
 else
   bad "no API URL in stack outputs"
 fi
@@ -263,4 +266,4 @@ if [[ "${FAIL}" -gt 0 ]]; then
   echo "Some checks failed. Record them as BLOCKED in PROGRESS.md with the reason."
   exit 1
 fi
-echo "Week 1 foundation verified. Save this output to evidence/week1/."
+echo "All checks passed."

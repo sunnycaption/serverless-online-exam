@@ -15,13 +15,15 @@ let the load test spend its whole budget on /start and /submit.
 
 Usage:
   export API_BASE_URL=https://abc123.execute-api.us-east-1.amazonaws.com/dev
-  python3 load-tests/seed_users.py --users 250 --exam-admin-email admin@example.com
+  export ADMIN_REGISTRATION_CODE=...   # from SSM, see docs/deployment-guide.md
+  python3 load-tests/seed_users.py --users 250
 """
 import argparse
 import base64
 import json
 import os
 import random
+import secrets
 import string
 import sys
 import time
@@ -76,10 +78,10 @@ def seconds_left(token):
     return claims["exp"] - time.time()
 
 
-def post_when_free(session, url, payload):
-    """Auth has one Lambda instance, so parallel seeding is refused now and then."""
+def when_free(call, url, **options):
+    """Auth and exams have one Lambda instance each, so a call is refused now and then."""
     for _ in range(30):
-        response = session.post(url, json=payload, timeout=30)
+        response = call(url, timeout=30, **options)
         if response.status_code != 429:
             break
         time.sleep(random.uniform(0.1, 0.5))
@@ -90,15 +92,15 @@ def create_one(base, index, password, run_tag):
     email = "load-%s-%04d@example.com" % (run_tag, index)
     session = requests.Session()
     try:
-        created = post_when_free(
-            session, api(base, "/auth/register"),
-            {"email": email, "password": password,
-             "fullName": "Load Test Student %04d" % index, "role": "student"},
+        created = when_free(
+            session.post, api(base, "/auth/register"),
+            json={"email": email, "password": password,
+                  "fullName": "Load Test Student %04d" % index, "role": "student"},
         )
         if created.status_code not in (201, 409):
             return None, "register %s: %s" % (created.status_code, created.text[:120])
-        logged_in = post_when_free(
-            session, api(base, "/auth/login"), {"email": email, "password": password})
+        logged_in = when_free(
+            session.post, api(base, "/auth/login"), json={"email": email, "password": password})
         if logged_in.status_code != 200:
             return None, "login %s: %s" % (logged_in.status_code, logged_in.text[:120])
         return {"email": email, "token": logged_in.json()["accessToken"]}, None
@@ -108,67 +110,66 @@ def create_one(base, index, password, run_tag):
         session.close()
 
 
-def ensure_exam(base, admin_email, password, questions, title, admin_code):
-    """Create an admin, an exam with a question bank, and publish it.
+def admin_session(base, admin_code):
+    """Log in as an administrator made for this one run.
 
-    Creating the admin needs the registration code from SSM:
+    The address and the password are random and kept nowhere: with fixed ones, anyone
+    who reads this file could log in as an administrator of the deployed system.
+    Creating the account needs the registration code from SSM:
       aws ssm get-parameter --name /<project>/<stage>/admin-code \
           --with-decryption --query Parameter.Value --output text
     """
     session = requests.Session()
-    session.post(
-        api(base, "/auth/register"),
-        json={"email": admin_email, "password": password,
-              "fullName": "Load Test Admin", "role": "admin",
-              "adminCode": admin_code},
-        timeout=30,
-    )
-    logged_in = session.post(
-        api(base, "/auth/login"), json={"email": admin_email, "password": password}, timeout=30
-    )
-    if logged_in.status_code != 200:
-        sys.exit("could not log in as admin: %s %s" % (logged_in.status_code, logged_in.text[:200]))
-    headers = {"Authorization": "Bearer %s" % logged_in.json()["accessToken"]}
+    account = {"email": "admin-%s@example.com" % secrets.token_hex(6),
+               "password": secrets.token_urlsafe(24) + "aA1!"}
+    expect(201, "create the administrator", when_free(
+        session.post, api(base, "/auth/register"),
+        json=dict(account, fullName="Exam Admin", role="admin", adminCode=admin_code)))
+    logged_in = expect(200, "log in as administrator", when_free(
+        session.post, api(base, "/auth/login"), json=account))
+    session.headers["Authorization"] = "Bearer %s" % logged_in["accessToken"]
+    return session
 
-    created = session.post(
-        api(base, "/exams"),
-        json={"title": title, "description": "Generated for load testing",
-              # 10 is the API maximum. With 1, every student is used up within
-              # minutes and the rest of the run only measures ATTEMPT_LIMIT_REACHED.
-              "durationMinutes": 120, "passScore": 50, "maxAttempts": 10,
-              "shuffleQuestions": True, "shuffleOptions": True},
-        headers=headers, timeout=30,
-    )
-    if created.status_code != 201:
-        sys.exit("could not create the exam: %s %s" % (created.status_code, created.text[:200]))
-    exam_id = created.json()["exam"]["examId"]
 
-    payload = []
-    for position in range(questions):
-        text, options, answer = QUESTION_BANK[position % len(QUESTION_BANK)]
-        payload.append({
-            "text": "Q%02d. %s" % (position + 1, text),
-            "options": list(options),
-            "answerIndex": answer,
-            "points": 1,
-        })
+def expect(status, action, response):
+    if response.status_code != status:
+        sys.exit("could not %s: %s %s" % (action, response.status_code, response.text[:200]))
+    return response.json()
+
+
+def publish_exam(session, base, exam):
+    """Create an exam, add its questions and open it to students. Returns its id."""
+    settings = {name: value for name, value in exam.items() if name != "questions"}
+    created = expect(201, "create the exam",
+                     when_free(session.post, api(base, "/exams"), json=settings))
+    exam_id = created["exam"]["examId"]
     # The API accepts at most 100 questions per request.
-    for offset in range(0, len(payload), 100):
-        added = session.post(
-            api(base, "/exams/%s/questions" % exam_id),
-            json={"questions": payload[offset:offset + 100]}, headers=headers, timeout=60,
-        )
-        if added.status_code != 201:
-            sys.exit("could not add questions: %s %s" % (added.status_code, added.text[:200]))
-
-    published = session.post(
-        api(base, "/exams/%s/status" % exam_id), json={"status": "published"},
-        headers=headers, timeout=30,
-    )
-    if published.status_code != 200:
-        sys.exit("could not publish: %s %s" % (published.status_code, published.text[:200]))
-    session.close()
+    for offset in range(0, len(exam["questions"]), 100):
+        expect(201, "add questions", when_free(
+            session.post, api(base, "/exams/%s/questions" % exam_id),
+            json={"questions": exam["questions"][offset:offset + 100]}))
+    set_status(session, base, exam_id, "published")
     return exam_id
+
+
+def set_status(session, base, exam_id, status):
+    expect(200, "set the exam to %s" % status, when_free(
+        session.post, api(base, "/exams/%s/status" % exam_id), json={"status": status}))
+
+
+def load_test_exam(questions, title):
+    bank = (QUESTION_BANK[position % len(QUESTION_BANK)] for position in range(questions))
+    return {
+        "title": title, "description": "Generated for load testing",
+        # 10 is the API maximum. With 1, every student is used up within minutes
+        # and the rest of the run only measures ATTEMPT_LIMIT_REACHED.
+        "durationMinutes": 120, "passScore": 50, "maxAttempts": 10,
+        "questions": [
+            {"text": "Q%02d. %s" % (position, text), "options": list(options),
+             "answerIndex": answer, "points": 1}
+            for position, (text, options, answer) in enumerate(bank, 1)
+        ],
+    }
 
 
 def main():
@@ -180,10 +181,9 @@ def main():
                         help="Parallel seeding requests. Auth has a single Lambda instance; "
                              "refused requests are sent again.")
     parser.add_argument("--password", default=DEFAULT_PASSWORD)
-    parser.add_argument("--exam-admin-email", default="loadtest-admin@example.com")
     parser.add_argument("--admin-code", default=os.environ.get("ADMIN_REGISTRATION_CODE", ""),
-                        help="Administrator registration code from SSM. Needed only when "
-                             "this script has to create the admin account.")
+                        help="Administrator registration code from SSM. Needed to create "
+                             "the exam, not with --exam-id.")
     parser.add_argument("--exam-id", default="", help="Reuse an existing published exam.")
     parser.add_argument("--title", default="Load Test Exam")
     parser.add_argument("--reuse-tokens", action="store_true",
@@ -218,8 +218,8 @@ def main():
                 "      --with-decryption --query Parameter.Value --output text\n"
                 "Alternatively pass --exam-id to reuse an exam that already exists."
             )
-        exam_id = ensure_exam(args.base_url, args.exam_admin_email, args.password,
-                              args.questions, args.title, args.admin_code)
+        exam_id = publish_exam(admin_session(args.base_url, args.admin_code), args.base_url,
+                               load_test_exam(args.questions, args.title))
         print("Created and published exam %s with %d questions" % (exam_id, args.questions))
 
     if args.reuse_tokens:
