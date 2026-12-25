@@ -19,8 +19,7 @@ TEST_SECRET = "unit-test-secret-key-at-least-32-bytes-long"
 TEST_ADMIN_CODE = "unit-test-admin-registration-code"
 
 
-@pytest.fixture(autouse=True)
-def environment(monkeypatch):
+def set_environment(monkeypatch):
     monkeypatch.setenv("USERS_TABLE", "exam-users")
     monkeypatch.setenv("EXAMS_TABLE", "exam-exams")
     monkeypatch.setenv("QUESTIONS_TABLE", "exam-questions")
@@ -38,6 +37,11 @@ def environment(monkeypatch):
     # Unit tests must stay fast; the production default of 210,000 is asserted
     # separately in test_passwords.py.
     monkeypatch.setenv("PBKDF2_ITERATIONS", "100000")
+
+
+@pytest.fixture(autouse=True)
+def environment(monkeypatch):
+    set_environment(monkeypatch)
     from common import config
 
     config.reset_secret_cache()
@@ -45,8 +49,7 @@ def environment(monkeypatch):
     config.reset_secret_cache()
 
 
-@pytest.fixture
-def aws_stub(monkeypatch):
+def build_stub(monkeypatch):
     """Wire every AWS accessor in common.aws to an in-memory fake."""
     from common import aws
 
@@ -99,6 +102,11 @@ def aws_stub(monkeypatch):
     stub.sns = sns
     stub.ssm = ssm
     return stub
+
+
+@pytest.fixture
+def aws_stub(monkeypatch):
+    return build_stub(monkeypatch)
 
 
 @pytest.fixture
