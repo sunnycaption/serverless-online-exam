@@ -1,0 +1,518 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-B0g1GTaHsHuWPYboHbIPHj/vyI8zfzuXS/wT35qxS9k='; style-src 'sha256-WmhIa6JCCSiI9Fx3TR+b+CU35g4rM8zom+KEk9HgmvQ='; connect-src 'self'; img-src data:; base-uri 'none'; form-action 'none'">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Thi trắc nghiệm</title>
+<link rel="icon" href="data:,">
+<style>
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+html { scroll-padding-top: 100px; }
+body { margin: 0; background: #f8f6f9; color: #1f2632; font: 15px/1.5 "Segoe UI", system-ui, sans-serif; overflow-wrap: anywhere; }
+h1, h2, p { margin: 0; }
+h1 { font-size: 20px; line-height: 1.3; outline: 0; }
+h2 { font-size: 17px; line-height: 1.4; }
+main { max-width: 720px; margin: 0 auto; padding: 20px; }
+main > h1, main > .muted { margin-bottom: 14px; }
+.login { max-width: 420px; padding-top: 10vh; }
+:focus-visible { outline: 2px solid #3558a2; outline-offset: 2px; }
+
+.bar { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 6px 14px; padding: 12px 20px; background: #fff; border-bottom: 1px solid #e6e7ef; }
+.bar h1 { font-size: 15px; }
+.brand { color: #3558a2; font-weight: 700; }
+.exam { position: sticky; top: 0; z-index: 1; }
+.exam .bar { border: 0; }
+.status { display: flex; flex-grow: 1; justify-content: flex-end; align-items: center; gap: 14px; }
+.clock { background: #eef2fa; color: #3558a2; font-size: 16px; font-weight: 700; font-variant-numeric: tabular-nums; border-radius: 8px; padding: 3px 11px; }
+progress { display: block; width: 100%; height: 3px; border: 0; appearance: none; background: #e6e7ef; }
+progress::-webkit-progress-bar { background: #e6e7ef; }
+progress::-webkit-progress-value { background: #3558a2; }
+progress::-moz-progress-bar { background: #3558a2; }
+
+.card { margin: 0 0 14px; padding: 20px 22px 22px; background: #fff; border: 1px solid #e6e7ef; border-radius: 12px; box-shadow: 0 1px 3px rgba(31, 38, 50, .07); }
+.row { display: flex; justify-content: space-between; align-items: center; gap: 14px; }
+.muted { color: #606a79; font-size: 14px; }
+.number { display: block; color: #3558a2; font-size: 14px; font-weight: 700; }
+.text { white-space: pre-wrap; }
+.error { margin-top: 14px; color: #a3322a; }
+
+.field { display: block; margin-top: 14px; color: #606a79; font-size: 14px; }
+.field input { display: block; width: 100%; margin-top: 5px; padding: 10px 12px; border: 1px solid #e6e7ef; border-radius: 9px; background: #fff; color: #1f2632; font: inherit; font-size: 16px; }
+::placeholder { color: #767475; }
+.button { width: 100%; padding: 10px 18px; border: 0; border-radius: 10px; background: #3558a2; color: #fff; font: inherit; font-weight: 700; cursor: pointer; }
+.button.quiet { background: #eef2fa; color: #3558a2; }
+.button:disabled { opacity: .6; cursor: default; }
+.link { padding: 4px 0; border: 0; background: none; color: #3558a2; font: inherit; font-size: 14px; cursor: pointer; }
+.card .button { margin: 14px 0 10px; }
+form.card .button { margin-top: 20px; }
+
+fieldset { min-width: 0; }
+legend { float: left; width: 100%; padding: 0; margin-bottom: 14px; font-size: 17px; font-weight: 700; line-height: 1.4; }
+.option { clear: both; display: flex; align-items: center; gap: 12px; margin-top: 10px; padding: 11px 14px; border: 1px solid #e6e7ef; border-radius: 10px; cursor: pointer; }
+.option input { flex: none; width: 18px; height: 18px; margin: 0; appearance: none; border: 2px solid #b9bfcc; border-radius: 50%; background: #fff; cursor: inherit; }
+.option input:checked { border: 5px solid #3558a2; }
+.option:has(:checked) { border-color: #3558a2; background: #eef2fa; }
+:disabled .option { opacity: .6; cursor: default; }
+
+dialog.card { width: calc(100% - 40px); max-width: 420px; margin: auto; color: inherit; }
+dialog::backdrop { background: rgba(31, 38, 50, .45); }
+dialog .row .button { margin: 18px 0 0; }
+
+.score { color: #3558a2; font-size: 34px; font-weight: 700; line-height: 1.1; }
+.score span { font-size: 17px; }
+.score + .muted { margin-top: 4px; }
+.pill { flex: none; padding: 4px 11px; border-radius: 8px; background: #eef2fa; color: #3558a2; font-size: 13px; font-weight: 700; }
+.pill.good { background: #e7f4ec; color: #1b6b43; }
+.pill.bad { background: #fbecea; color: #a3322a; }
+.card.row > .pill { padding: 6px 16px; font-size: 15px; }
+article h2 { margin-bottom: 8px; }
+.right { color: #1b6b43; font-weight: 700; }
+.wrong { color: #a3322a; }
+article .right + .muted { margin-top: 8px; }
+
+#notice { position: fixed; z-index: 2; left: 50%; bottom: 20px; transform: translateX(-50%); width: max-content; max-width: calc(100% - 40px); padding: 10px 18px; border-radius: 10px; background: #1f2632; color: #fff; }
+#notice:empty { display: none; }
+</style>
+</head>
+<body>
+<div id="app"></div>
+<p id="notice" role="status"></p>
+<noscript>Trang này cần bật JavaScript.</noscript>
+<script>
+"use strict";
+
+// The page is served at <API>/app, so the API is always at the same address.
+const API = location.pathname.replace(/\/app\/?$/, "");
+const ERRORS = {
+  INVALID_CREDENTIALS: "Sai email hoặc mật khẩu.",
+  EMAIL_TAKEN: "Email này đã có tài khoản. Hãy đăng nhập.",
+  VALIDATION_ERROR: "Email, họ tên hoặc mật khẩu chưa hợp lệ.",
+  EXAM_NOT_PUBLISHED: "Đề này đã đóng.",
+  NO_QUESTIONS: "Đề này chưa có câu hỏi.",
+  ATTEMPT_LIMIT_REACHED: "Bạn đã dùng hết lượt thi. Lượt vừa rồi hết giờ khi chưa nộp nên không có điểm.",
+};
+const OUTCOMES = {
+  correct: ["Đúng", "good"], incorrect: ["Sai", "bad"], blank: ["Bỏ trống", "bad"],
+  unavailable: ["Không tính", ""],
+};
+
+const root = document.getElementById("app");
+const never = new Promise(() => {});
+
+// --- what the page remembers ---------------------------------------------------
+// All of it is one object, kept in the storage of this tab and drawn again from there:
+// a reload loses nothing, and closing the tab forgets everything.
+
+const EMPTY = {token: "", email: "", until: 0, clock: 0, attempt: null, result: null};
+let state = {...EMPTY, ...stored()};
+
+function stored() {
+  try {
+    return JSON.parse(sessionStorage.getItem("exam"));
+  } catch {
+    return null;
+  }
+}
+
+function keep(changes) {
+  Object.assign(state, changes);
+  try {
+    sessionStorage.setItem("exam", JSON.stringify(state));
+  } catch {
+    // Storage is switched off in this browser. Only a reload starts over then.
+  }
+}
+
+// The server's time. Computers in an exam room are often minutes off.
+const now = () => Date.now() + state.clock;
+
+// --- screens -------------------------------------------------------------------
+
+let view = 0;
+let timers = [];
+const after = (ms, call) => timers.push(setTimeout(call, ms));
+const every = (ms, call) => timers.push(setInterval(call, ms));
+const pause = ms => new Promise(done => after(ms, done));
+
+function render(message) {
+  view += 1;
+  timers.forEach(clearTimeout);
+  timers = [];
+  notice("");
+  const draw = !state.token ? loginView : state.attempt ? examView : state.result ? resultView : listView;
+  root.replaceChildren(...draw(message));
+  if (state.token) every(1000, checkSession);
+
+  const heading = root.querySelector("h1");
+  heading.tabIndex = -1;
+  document.title = heading.textContent;
+  scrollTo(0, 0);
+  ([...root.querySelectorAll("form input:enabled")].find(input => !input.value) || heading).focus();
+}
+
+// Text always goes in as text, never as HTML: questions are written by people.
+function el(tag, properties, ...children) {
+  const node = Object.assign(document.createElement(tag), properties);
+  node.append(...children.filter(Boolean));
+  return node;
+}
+
+function bar(label, action) {
+  return el("header", {className: "bar"},
+    el("p", {className: "brand"}, "Thi trắc nghiệm"),
+    el("button", {className: "link", onclick: action}, label));
+}
+
+function notice(text) {
+  document.getElementById("notice").textContent = text;
+}
+
+function alertIn(place, text) {
+  root.querySelectorAll("[role=alert]").forEach(node => node.remove());
+  if (text) place.append(el("p", {className: "error", role: "alert"}, text));
+}
+
+function explain({code, details}) {
+  if (code === "ACCOUNT_LOCKED") {
+    const minutes = Math.ceil(details.retryAfterSeconds / 60);
+    return `Nhập sai nhiều lần nên tài khoản tạm khoá. Thử lại sau ${minutes} phút.`;
+  }
+  return ERRORS[code] || `Không thực hiện được (mã lỗi: ${code || "không rõ"}). Hãy tải lại trang rồi thử lại.`;
+}
+
+// --- talking to the server -----------------------------------------------------
+
+// Asks until there is an answer. Asking twice is safe: /start returns the paper that is
+// already running, and a second /submit is refused as a duplicate. When the student has
+// moved to another screen meanwhile, the call never returns, so it cannot touch that one.
+async function api(method, path, body) {
+  const caller = view;
+  for (;;) {
+    let reply, data;
+    try {
+      reply = await fetch(API + path, {
+        method,
+        headers: {"Content-Type": "application/json", ...(state.token && {Authorization: "Bearer " + state.token})},
+        body: body && JSON.stringify(body),
+        signal: AbortSignal.timeout(15000),
+      });
+      data = await reply.json();
+    } catch {
+      // No connection, no answer in time, or an answer that broke off.
+    }
+    if (caller !== view) return never;
+
+    const date = reply && Date.parse(reply.headers.get("Date"));
+    if (date) keep({clock: date - Date.now()});
+    const error = data && data.error || {};
+    const busy = reply && (reply.status >= 500
+      || reply.status === 429 && (!error.code || error.code === "SERVER_BUSY"));
+    if (data && !busy) {
+      notice("");
+      if (reply.status === 401 && state.token) return sessionOver();
+      return {ok: reply.ok, data, error};
+    }
+    notice(`${busy ? "Hệ thống đang bận" : "Mất kết nối"}. Trang đang tự gửi lại…`);
+    await pause(2000 + 3000 * Math.random());
+  }
+}
+
+// By the clock of this computer a time is over. The computer may have been asleep, or its
+// clock was set a moment ago, so ask: any answer brings the time of the server.
+const askTheTime = () => api("GET", "/exams?limit=1");
+
+// Hearing it from a refused submit would leave no time to log in again.
+let checking = 0;
+async function checkSession() {
+  if (now() < state.until || checking === view) return;
+  checking = view;
+  await askTheTime();  // refused with 401 when the session is over
+  checking = 0;
+}
+
+function sessionOver() {
+  keep({token: ""});
+  render("Phiên đăng nhập đã hết hạn. Hãy đăng nhập lại"
+    + (state.attempt ? " để làm tiếp, đồng hồ vẫn chạy và các câu đã chọn vẫn còn." : "."));
+  return never;
+}
+
+// --- logging in ----------------------------------------------------------------
+
+function loginView(message) {
+  const field = (label, properties) => {
+    const input = el("input", {required: true, placeholder: label, ...properties});
+    return [input, el("label", {className: "field"}, label, input)];
+  };
+  const [name, nameRow] = field("Họ và tên", {autocomplete: "name", minLength: 2, maxLength: 120});
+  const [email, emailRow] = field("Email", {type: "email", autocomplete: "username", value: state.email});
+  const [password, passwordRow] = field("Mật khẩu", {type: "password", maxLength: 128});
+  const title = el("h1", {});
+  const rule = el("p", {className: "muted"},
+    "Ít nhất 8 ký tự, có ba trong bốn loại: chữ thường, chữ hoa, chữ số, ký hiệu.");
+  const errors = el("div", {});
+  const send = el("button", {className: "button"});
+  const other = el("button", {className: "link", type: "button", onclick: () => {
+    show(!creating);
+    alertIn(errors, "");
+  }});
+  const form = el("form", {className: "card", onsubmit: submit},
+    title, nameRow, emailRow, passwordRow, rule, errors, send, other);
+  let creating;
+
+  function show(value) {
+    creating = value;
+    title.textContent = send.textContent = creating ? "Tạo tài khoản" : "Đăng nhập";
+    other.textContent = creating ? "Đã có tài khoản? Đăng nhập" : "Tạo tài khoản";
+    password.autocomplete = creating ? "new-password" : "current-password";
+    name.disabled = nameRow.hidden = rule.hidden = !creating;
+  }
+
+  function refuse(text) {
+    send.disabled = false;
+    alertIn(errors, text);
+  }
+
+  async function submit(event) {
+    event.preventDefault();
+    const account = {email: email.value.trim(), password: password.value};
+    const kinds = [/[a-z]/, /[A-Z]/, /[0-9]/, /[^A-Za-z0-9]/].filter(kind => kind.test(account.password));
+    if (creating && (account.password.length < 8 || kinds.length < 3)) {
+      return refuse("Mật khẩu này chưa đạt yêu cầu ở trên.");
+    }
+
+    send.disabled = true;
+    alertIn(errors, "");
+    let taken = false;
+    if (creating) {
+      const {ok, error} = await api("POST", "/auth/register", {...account, fullName: name.value.trim()});
+      taken = error.code === "EMAIL_TAKEN";
+      if (!ok && !taken) return refuse(explain(error));
+    }
+    // Also when the address is taken: that is what a second try gets to hear after the
+    // first answer was lost, and the right password opens the account anyway.
+    const {ok, data, error} = await api("POST", "/auth/login", account);
+    if (!ok) return refuse(taken ? ERRORS.EMAIL_TAKEN : explain(error));
+
+    if (data.user.email !== state.email) keep({attempt: null, result: null});
+    keep({token: data.accessToken, email: data.user.email, until: now() + 1000 * data.expiresIn});
+    render();
+  }
+
+  show(false);
+  alertIn(errors, message);
+  return [el("main", {className: "login"}, form)];
+}
+
+function logOut() {
+  state = {...EMPTY, clock: state.clock};
+  keep();
+  render();
+}
+
+// --- choosing an exam ----------------------------------------------------------
+
+function listView(message) {
+  const list = el("div", {}, el("p", {className: "muted"}, "Đang tải…"));
+
+  function card(exam) {
+    const start = el("button", {className: "button", onclick: async () => {
+      const buttons = list.querySelectorAll("button");
+      buttons.forEach(button => { button.disabled = true; });
+      const {ok, data, error} = await api("POST", `/exams/${exam.examId}/start`);
+      const {title, examId} = exam;
+      const finished = error.details && error.details.submissionId;
+      if (ok) {
+        const {submissionId, expiresAt, questions, resumed} = data;
+        keep({attempt: {title, examId, submissionId, expiresAt, questions, resumed, answers: {}}});
+        render();
+      } else if (finished) {
+        keep({result: {title, submissionId: finished}});
+        render();
+      } else {
+        buttons.forEach(button => { button.disabled = false; });
+        alertIn(box, explain(error));
+      }
+    }}, "Vào thi");
+    const box = el("article", {className: "card"},
+      el("h2", {}, exam.title),
+      el("p", {className: "muted"},
+        `${exam.questionCount} câu, ${exam.durationMinutes} phút, đạt từ ${exam.passScore} điểm`),
+      start,
+      el("p", {className: "muted"}, "Đồng hồ chạy ngay khi bấm Vào thi."));
+    return box;
+  }
+
+  api("GET", "/exams").then(({ok, data, error}) => {
+    if (ok && data.exams.length) list.replaceChildren(...data.exams.map(card));
+    else list.firstChild.textContent = ok ? "Chưa có đề nào đang mở." : explain(error);
+  });
+  const top = el("div", {className: "card", hidden: !message});
+  alertIn(top, message);
+  return [bar("Đăng xuất", logOut), el("main", {}, el("h1", {}, "Đề đang mở"), top, list)];
+}
+
+// --- sitting the exam ----------------------------------------------------------
+
+function examView() {
+  const {title, examId, submissionId, expiresAt, questions, resumed, answers} = state.attempt;
+  const ends = Date.parse(expiresAt);
+  const count = el("span", {className: "muted"});
+  const clock = el("span", {className: "clock", role: "timer"});
+  const progress = el("progress", {max: questions.length, ariaLabel: "Số câu đã chọn"});
+  const send = el("button", {className: "button", onclick: ask}, "Nộp bài");
+  const foot = el("div", {}, send);
+  let sending = false;
+
+  const cards = questions.map(({questionId, text, options}, index) => el("fieldset", {className: "card"},
+    el("legend", {className: "text"}, el("span", {className: "number"}, `Câu ${index + 1}`), text),
+    ...options.map((option, position) => el("label", {className: "option"},
+      el("input", {
+        type: "radio", name: questionId, checked: answers[questionId] === position,
+        onchange: () => {
+          answers[questionId] = position;
+          keep();
+          showCount();
+        },
+      }),
+      el("span", {className: "text"}, option)))));
+
+  const blanks = () => questions.flatMap((question, index) => question.questionId in answers ? [] : [index + 1]);
+
+  function showCount() {
+    progress.value = questions.length - blanks().length;
+    count.textContent = `Đã chọn ${progress.value}/${questions.length}`;
+  }
+
+  // Not confirm(): that would stop the clock while the question is open.
+  const missing = el("h2", {});
+  const numbers = el("p", {});
+  const dialog = el("dialog", {className: "card", ariaLabel: "Còn câu chưa chọn"}, missing, numbers,
+    el("div", {className: "row"},
+      el("button", {className: "button quiet", onclick: () => dialog.close()}, "Làm tiếp"),
+      el("button", {className: "button", onclick: handIn}, "Nộp luôn")));
+
+  function ask() {
+    const open = blanks();
+    if (!open.length) return handIn();
+    missing.textContent = `Còn ${open.length} câu chưa chọn`;
+    numbers.textContent = `Câu ${open.join(", ")}`;
+    dialog.showModal();
+  }
+
+  function lock(on) {
+    sending = on;
+    for (const node of [...cards, send]) node.disabled = on;
+    if (on) dialog.close();
+  }
+
+  async function handIn() {
+    lock(true);
+    const {ok, error} = await api("POST", `/exams/${examId}/submit`, {submissionId, answers});
+    if (ok || error.code === "ALREADY_SUBMITTED") {
+      keep({attempt: null, result: {title, submissionId}});
+      render();
+    } else if (error.code === "ATTEMPT_EXPIRED" || error.code === "NO_ACTIVE_ATTEMPT") {
+      keep({attempt: null});
+      render("Bài tới máy chủ khi đã quá giờ nên không được nhận.");
+    } else {
+      alertIn(foot, explain(error));
+      await pause(5000);
+      lock(false);
+    }
+  }
+
+  async function tick() {
+    const left = Math.max(0, Math.ceil((ends - now()) / 1000));
+    clock.textContent = [left / 60, left % 60].map(part => String(Math.floor(part)).padStart(2, "0")).join(":");
+    if (left || sending) return;
+    // Over, but the timer below did not say so.
+    lock(true);
+    await askTheTime();
+    if (ends > now()) lock(false);
+    else handIn();
+  }
+
+  // The deadline has its own timer, because browsers slow repeating ones down in a hidden
+  // tab. The random seconds keep a whole class from handing in at the same moment.
+  if (ends > now()) {
+    after(ends - now(), () => {
+      if (sending) return;
+      lock(true);
+      notice("Hết giờ, trang đang nộp bài.");
+      after(10000 * Math.random(), handIn);
+    });
+  }
+  every(1000, tick);
+  tick();
+  showCount();
+  return [
+    el("header", {className: "exam"},
+      el("div", {className: "bar"}, el("h1", {}, title), el("div", {className: "status"}, count, clock)),
+      progress),
+    el("main", {},
+      el("p", {className: "muted"},
+        resumed && "Bạn đang vào lại bài làm dở, nếu lần trước đã chọn câu nào thì hãy chọn lại. ",
+        "Tải lại trang không mất bài, nhưng đừng đóng tab này trước khi nộp."),
+      ...cards, foot),
+    dialog,
+  ];
+}
+
+// --- reading the score ---------------------------------------------------------
+
+function resultView() {
+  const {title, submissionId} = state.result;
+  const top = el("div", {ariaLive: "polite"}, el("p", {className: "muted"}, "Đang chấm bài, điểm sẽ hiện ở đây."));
+  const review = el("div", {});
+
+  async function wait() {
+    for (let delay = 2000; ; delay = Math.min(1.5 * delay, 10000)) {
+      const {ok, data, error} = await api("GET", `/results/${submissionId}`);
+      if (ok && data.status === "graded") return show(data);
+      if (!ok || data.status === "failed") {
+        top.replaceChildren();
+        return alertIn(top, ok
+          ? `Hệ thống không chấm được bài này. Hãy gửi mã bài ${submissionId} cho giáo viên.`
+          : explain(error));
+      }
+      await pause(delay);
+    }
+  }
+
+  function show(data) {
+    top.replaceChildren(el("div", {className: "card row"},
+      el("div", {},
+        el("p", {className: "score"}, data.score.toLocaleString("vi-VN"), " ", el("span", {}, "điểm")),
+        el("p", {className: "muted"}, `Đúng ${data.correctCount}/${data.questionCount} câu`)),
+      el("span", {className: data.passed ? "pill good" : "pill bad"}, data.passed ? "Đạt" : "Chưa đạt")));
+    review.replaceChildren(...data.review.map((entry, index) => {
+      const [label, tone] = OUTCOMES[entry.status];
+      const {text, options = [], chosenIndex, correctIndex, explanation} = entry;
+      const right = entry.status === "correct";
+      return el("article", {className: "card"},
+        el("div", {className: "row"},
+          el("p", {className: "number"}, `Câu ${index + 1}`), el("span", {className: `pill ${tone}`}, label)),
+        el("h2", {className: "text"}, text || "Câu này không còn trong đề."),
+        chosenIndex in options && el("p", {className: `text ${right ? "right" : "wrong"}`}, `Bạn chọn: ${options[chosenIndex]}`),
+        !right && correctIndex in options && el("p", {className: "text right"}, `Đáp án đúng: ${options[correctIndex]}`),
+        explanation && el("p", {className: "text muted"}, explanation));
+    }));
+  }
+
+  wait();
+  return [
+    bar("Về danh sách đề", () => {
+      keep({result: null});
+      render();
+    }),
+    el("main", {}, el("h1", {}, title), top, review),
+  ];
+}
+
+render();
+</script>
+</body>
+</html>
