@@ -211,7 +211,8 @@ admin account, the gate plus rotation is a reasonable stopping point.
 * **Different per attempt**, so "question 7 is B" is useless between students.
   50 submissions produce 50 distinct orders in the test.
 * **Every started attempt counts**, also one whose time ran out, so nobody can
-  collect papers by opening the exam and waiting.
+  collect papers by opening the exam and waiting. Two starts at the same moment are
+  one attempt with one paper.
 * **Separate streams per purpose**, so the question order and each question's
   option order never share a byte stream.
 * Correct answers are never sent before grading, and the serving function does

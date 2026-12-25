@@ -125,7 +125,9 @@ Three things to notice:
 * `options` is in this attempt's own shuffled order, so option positions are not
   comparable between students;
 * calling it again during the same attempt returns `resumed: true` with the same
-  `submissionId` and the same ordering, so a browser refresh is safe.
+  `submissionId` and the same ordering, so a browser refresh is safe. The same goes
+  for two calls at the same moment. A question added to the exam later is not part
+  of a paper that is already running.
 
 `409 EXAM_NOT_PUBLISHED`, `409 NO_QUESTIONS`, `429 ATTEMPT_LIMIT_REACHED`.
 

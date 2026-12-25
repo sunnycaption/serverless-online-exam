@@ -76,7 +76,7 @@ API Gateway REST  -- stage limit 100 req/s; start, submit, results 40 req/s each
 | Monitoring | CloudWatch + SNS | 12 alarms, 1 dashboard |
 | IaC | **plain CloudFormation** | no SAM CLI needed; creates no IAM resources |
 | Auth | self-implemented JWT HS256 | no Cognito; stdlib `hmac` only |
-| Tests | pytest | 390 tests run offline, 25 use the page in Chrome, 17 need a live stack |
+| Tests | pytest | 394 tests run offline, 25 use the page in Chrome, 18 need a live stack |
 | Load | Locust | plus a capacity model checked against every measured run |
 
 **Zero runtime dependencies.** The functions import only the Python standard

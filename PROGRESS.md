@@ -31,7 +31,8 @@ The bugs found while running on AWS are in section 2 of each weekly report, hand
 
 ## Bugs found and fixed in week 4
 
-Building the page showed four faults in the API. Commits `b1faec9` and `4386387`.
+Building the page showed four faults in the API (commits `b1faec9` and `4386387`), reading
+the code once more before the lab run showed two others (`f81351d` and `57d0b37`).
 
 1. **An attempt that ran out did not count.** With one attempt allowed, a student could
    open the paper, let the time pass and open the next one, as often as they liked. Now
@@ -44,6 +45,13 @@ Building the page showed four faults in the API. Commits `b1faec9` and `4386387`
    the student's own order.
 4. **A forgotten tab could hand in the wrong attempt.** The server took the newest attempt
    whatever the answers belonged to. Now a submit can name its paper.
+5. **Two starts at the same moment gave two papers.** Neither request saw the other's
+   attempt, because the index follows the table with a short delay. A student with one
+   attempt could hand in one paper, read the right answers and hand in the other. Now both
+   requests get the same paper.
+6. **A running paper could change.** After a question was added to an open exam, or the
+   signing key was replaced, a student who opened the exam again saw another order than the
+   one the grader went by. Now every paper follows the order stored at the start.
 
 ## Bugs found and fixed in week 1
 

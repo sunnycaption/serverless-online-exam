@@ -96,8 +96,9 @@ flowchart TB
    limit is not used up, then builds the paper. An attempt that ran out counts as
    used. The question order and the
    option order within each question are derived server-side from
-   `HMAC-SHA256(secret, submissionId)`, so they are reproducible and unique per
-   attempt. Both permutations are also stored on the submission record.
+   `HMAC-SHA256(secret, submissionId)`, so they are unique per attempt. Both
+   permutations are stored on the submission record, and from then on the paper and
+   the grading follow the stored ones.
 3. The student answers. The page keeps the choices in the browser tab, so a reload
    loses nothing. Each answer is sent as a **displayed option position**,
    not an option index, because the client never learns the original indices.
@@ -192,6 +193,7 @@ If the cap were lifted, the next limit would be the API Gateway stage throttle
 |---|---|---|
 | Student double-clicks submit | First request wins the conditional update; the second gets `409 ALREADY_SUBMITTED`. Exactly one queue message. | `test_double_submit_is_rejected_and_grades_once` |
 | Student reloads mid-exam | The page draws the same paper with the choices made so far. In another browser `/start` returns the same `submissionId` and the same question order, but the choices stay in the first one. | `test_reloading_keeps_the_paper_and_the_answers`, `test_reload_returns_the_same_paper` |
+| Two starts arrive at the same moment, from two tabs or a double request | Both work out the same `submissionId`; a conditional write creates it once, and both get the same paper. | `test_two_starts_at_the_same_moment_are_one_attempt` |
 | The connection breaks or the answer to a submit is lost | The page repeats the request every 2 to 5 seconds until it gets an answer. A repeated submit counts once. | `test_a_lost_connection_does_not_lose_the_paper`, `test_a_lost_reply_leads_to_the_score_too` |
 | The token runs out during the exam | The page asks for the password and goes back to the same paper. The clock goes on. | `test_logging_in_again_returns_to_the_paper` |
 | The answers are stored but SQS refuses the message | The next submit puts the paper into the queue again. | `test_a_paper_that_missed_the_queue_is_queued_by_the_next_submit` |
@@ -203,7 +205,7 @@ If the cap were lifted, the next limit would be the API Gateway stage throttle
 | A function crashes or times out | The client gets the same `429 SERVER_BUSY`: API Gateway reports a crash and a full function as one type of error. | alarm `-lambda-errors`, for every function; `evidence/week3/after/alarm-fix/` |
 | Worker cannot keep up | Queue backlog grows; the `grading-backlog` alarm fires when the oldest message passes 120 s. | alarm `-grading-backlog` |
 | Password changed after a token was issued | `tokenVersion` no longer matches `tv`; the token is refused with `TOKEN_REVOKED`. | `test_token_is_revoked_when_token_version_changes` |
-| Signing key rotated | Every existing token fails signature verification. Students re-login. Question orders stay correct because the permutations are stored, not only derived. | by design |
+| Signing key rotated | Every existing token fails signature verification. Students log in again and go on with the same paper, because its orders are stored. | `test_a_new_signing_key_does_not_change_a_running_paper` |
 | Exam time expires | The page submits by itself, also from a hidden tab. The server accepts a submission for another 60 seconds and flags it `late`; beyond that, `409 ATTEMPT_EXPIRED`, and the attempt is used up. | `test_a_tab_in_the_background_still_hands_in`, `test_expired_attempt_cannot_be_submitted` |
 | The clock of the computer is wrong | The page goes by the time in the server's `Date` header. | `test_the_clock_is_the_one_of_the_server` |
 
