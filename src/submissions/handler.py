@@ -11,6 +11,8 @@ Three correctness properties are enforced here:
   * Single submission. The transition in_progress -> submitted is a conditional
     update, so a double-clicked submit button produces one graded attempt and
     one 409, never two queue messages that both grade.
+  * No paper is stranded. The answers are stored first and queued second, so a
+    submit that finds an ungraded paper queues it again before answering 409.
   * No answer leakage. Correct answers are not read by this function at all
     before grading; /results returns the answer key only once gradedAt is set.
 """
@@ -59,8 +61,8 @@ def _load_attempt(submission_id):
     ).get("Item")
 
 
-def _student_question_payload(exam_id, submission_id, secret, shuffle_questions, shuffle_options):
-    """Read the question bank WITHOUT the answer key and shuffle it server-side.
+def _read_questions(exam_id):
+    """Read the question bank WITHOUT the answer key.
 
     ProjectionExpression is the important part: answerIndex is never loaded
     into this function's memory, so no logging or serialisation mistake in this
@@ -80,7 +82,12 @@ def _student_question_payload(exam_id, submission_id, secret, shuffle_questions,
         if "LastEvaluatedKey" not in page:
             break
         kwargs["ExclusiveStartKey"] = page["LastEvaluatedKey"]
+    return items
 
+
+def _student_question_payload(exam_id, submission_id, secret, shuffle_questions, shuffle_options):
+    """The paper as this attempt sees it, shuffled server-side."""
+    items = _read_questions(exam_id)
     items.sort(key=lambda item: (int(item.get("position", 0)), item["questionId"]))
     question_ids = [item["questionId"] for item in items]
     if not question_ids:
@@ -148,13 +155,20 @@ def start_exam(event, context):
                 }
             )
 
-    finished = [a for a in attempts if a.get("status") in ("submitted", "graded")]
+    # An attempt that ran out counts too, otherwise opening the paper and waiting
+    # gives a new one every time. Only an attempt the grader rejected is given back.
+    used = [a for a in attempts if a.get("status") != "failed"]
     max_attempts = int(exam.get("maxAttempts", 1))
-    if len(finished) >= max_attempts:
+    if len(used) >= max_attempts:
+        details = {"maxAttempts": max_attempts}
+        handed_in = [a for a in used if a.get("status") != "in_progress"]
+        if handed_in:
+            # The student's own newest paper, so its score can still be opened.
+            details["submissionId"] = handed_in[0]["submissionId"]
         raise TooManyRequests(
             "Attempt limit reached for this exam",
             code="ATTEMPT_LIMIT_REACHED",
-            details={"maxAttempts": max_attempts},
+            details=details,
         )
 
     submission_id = ids.new_id("sub_")
@@ -176,7 +190,7 @@ def start_exam(event, context):
             "userId": principal.user_id,
             "userExamKey": ids.user_exam_key(principal.user_id, exam_id),
             "status": "in_progress",
-            "attemptNo": len(finished) + 1,
+            "attemptNo": len(used) + 1,
             "startedAt": started_at,
             "expiresAt": expires_at,
             # The permutations are persisted so that grading and any later
@@ -202,37 +216,45 @@ def start_exam(event, context):
     )
 
 
+def _queue_for_grading(attempt):
+    aws.sqs().send_message(
+        QueueUrl=config.grading_queue_url(),
+        MessageBody=aws.json_dumps(
+            {
+                "submissionId": attempt["submissionId"],
+                "examId": attempt["examId"],
+                "userId": attempt["userId"],
+                "submittedAt": attempt["submittedAt"],
+            }
+        ),
+        MessageAttributes={
+            "examId": {"DataType": "String", "StringValue": attempt["examId"]},
+            "stage": {"DataType": "String", "StringValue": config.stage()},
+        },
+    )
+
+
 def submit_exam(event, context):
     principal = authenticate(event)
     exam_id = validation.path_param(event, "examId")
     body = validation.parse_body(event.get("body"), config.max_body_bytes())
     answers = validation.validate_submit(body)
 
-    # The server picks which attempt is being submitted. The client never sends
-    # a submissionId, so one student cannot submit against another's attempt.
-    attempt = None
-    already_finished = False
-    for candidate in _recent_attempts(principal.user_id, exam_id):
-        if candidate.get("status") == "in_progress":
-            attempt = candidate
-            break
-        if candidate.get("status") in ("submitted", "graded"):
-            already_finished = True
-    if attempt is None:
-        # Two distinct cases, both safe, but they deserve different messages.
-        # Sequential double submit: the first request already moved the attempt
-        # out of in_progress. Concurrent double submit: both requests see
-        # in_progress and the conditional update below decides the winner.
-        if already_finished:
-            raise Conflict("This attempt has already been submitted", code="ALREADY_SUBMITTED")
-        raise Conflict("No attempt in progress for this exam", code="NO_ACTIVE_ATTEMPT")
-
-    # The index copy carries only status/expiresAt/attemptNo and may be stale.
-    # optionOrders and questionOrder must come from the base table.
-    attempt = _load_attempt(attempt["submissionId"])
+    # The server picks which attempt is being submitted: the newest one. The client
+    # never sends a submissionId, so one student cannot submit against another's
+    # attempt. The index copy carries only status/expiresAt/attemptNo and may be
+    # stale, so the base table has the last word.
+    newest = next((a for a in _recent_attempts(principal.user_id, exam_id)
+                   if a.get("status") != "failed"), None)
+    attempt = _load_attempt(newest["submissionId"]) if newest else None
     if attempt is None:
         raise Conflict("No attempt in progress for this exam", code="NO_ACTIVE_ATTEMPT")
     if attempt.get("status") != "in_progress":
+        # Sent twice. If the first request stored the answers but could not queue
+        # them, this is the student's only way to a score; the grader ignores a
+        # paper that is already graded.
+        if attempt.get("status") == "submitted":
+            _queue_for_grading(attempt)
         raise Conflict("This attempt has already been submitted", code="ALREADY_SUBMITTED")
 
     now_epoch = ids.now_epoch()
@@ -281,21 +303,7 @@ def submit_exam(event, context):
             raise Conflict("This attempt has already been submitted", code="ALREADY_SUBMITTED")
         raise
 
-    aws.sqs().send_message(
-        QueueUrl=config.grading_queue_url(),
-        MessageBody=aws.json_dumps(
-            {
-                "submissionId": attempt["submissionId"],
-                "examId": exam_id,
-                "userId": principal.user_id,
-                "submittedAt": submitted_at,
-            }
-        ),
-        MessageAttributes={
-            "examId": {"DataType": "String", "StringValue": exam_id},
-            "stage": {"DataType": "String", "StringValue": config.stage()},
-        },
-    )
+    _queue_for_grading(dict(attempt, submittedAt=submitted_at))
     log_event(logger, "attempt submitted", submissionId=attempt["submissionId"],
               userId=principal.user_id, examId=exam_id, answered=len(resolved),
               ignored=len(ignored), late=late)
@@ -309,6 +317,24 @@ def submit_exam(event, context):
             "resultUrl": "/results/%s" % attempt["submissionId"],
         }
     )
+
+
+def _review_as_seen(item):
+    """The stored review counts options in the authored order. The student saw them
+    shuffled, so give positions in that order, with the texts they refer to."""
+    questions = {q["questionId"]: q for q in _read_questions(item["examId"])}
+    orders = to_plain(item.get("optionOrders") or {})
+    review = to_plain(item.get("review", []))
+    for entry in review:
+        question = questions.get(entry["questionId"])
+        displayed = orders.get(entry["questionId"])
+        if not question or not displayed:
+            continue  # the question was deleted after the paper was served
+        entry["text"] = question.get("text")
+        entry["options"] = shuffle.apply_option_order(question["options"], displayed)
+        for field in ("chosenIndex", "correctIndex"):
+            entry[field] = shuffle.displayed_position(displayed, entry.get(field))
+    return review
 
 
 def get_result(event, context):
@@ -345,7 +371,7 @@ def get_result(event, context):
             "totalPoints": to_plain(item.get("totalPoints")),
             "passed": bool(item.get("passed", False)),
             "gradedAt": item.get("gradedAt"),
-            "review": to_plain(item.get("review", [])),
+            "review": _review_as_seen(item),
         }
     )
     return ok(payload)

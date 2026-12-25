@@ -5,6 +5,7 @@ import json
 import pytest
 
 import conftest
+import fakes
 from auth import handler as auth_handler
 from exams import handler as exams_handler
 from grading import handler as grading_handler
@@ -109,6 +110,16 @@ def submit(platform, answers, token=None):
 
 def drain_queue(platform):
     return grading_handler.lambda_handler(platform.stub.sqs.as_event(), platform.context)
+
+
+def run_out(platform, paper):
+    """The time for this attempt is over and nothing was handed in."""
+    platform.stub.submissions.items[(paper["submissionId"], None)].update(
+        startedAt="2020-01-01T00:00:00Z", expiresAt="2020-01-01T00:30:00Z")
+
+
+def allow_attempts(platform, count):
+    platform.stub.exams.items[(platform.exam_id, None)]["maxAttempts"] = count
 
 
 def result(platform, submission_id, token=None):
@@ -323,12 +334,52 @@ def test_partial_score_uses_question_points(platform):
 
 def test_double_submit_is_rejected_and_grades_once(platform):
     paper = _json(start(platform))
-    answers = _correct_answers(paper)
-    assert submit(platform, answers)["statusCode"] == 202
-    duplicate = submit(platform, answers)
+    assert submit(platform, _correct_answers(paper))["statusCode"] == 202
+    duplicate = submit(platform, {})
     assert duplicate["statusCode"] == 409
     assert _json(duplicate)["error"]["code"] == "ALREADY_SUBMITTED"
-    assert len(platform.stub.sqs.messages) == 1
+    writes = platform.stub.submissions.calls["update"]
+    assert drain_queue(platform)["batchItemFailures"] == []
+    assert platform.stub.submissions.calls["update"] == writes + 1
+    assert _json(result(platform, paper["submissionId"]))["score"] == 100.0
+
+
+def test_a_paper_that_missed_the_queue_is_queued_by_the_next_submit(platform, monkeypatch):
+    """The answers are stored first and queued second. When the queue refuses, the
+    student gets a 500 and sends again: that has to get the paper graded."""
+    paper = _json(start(platform))
+    answers = _correct_answers(paper)
+    sqs = platform.stub.sqs
+    working = sqs.send_message
+
+    def refuse(**kwargs):
+        raise fakes.SimulatedServiceError()
+
+    monkeypatch.setattr(sqs, "send_message", refuse)
+    assert submit(platform, answers)["statusCode"] == 500
+    monkeypatch.setattr(sqs, "send_message", working)
+
+    again = submit(platform, answers)
+    assert again["statusCode"] == 409
+    assert _json(again)["error"]["code"] == "ALREADY_SUBMITTED"
+    drain_queue(platform)
+    assert _json(result(platform, paper["submissionId"]))["score"] == 100.0
+
+    # Once it is graded there is nothing left to queue.
+    queued = len(sqs.messages)
+    assert submit(platform, answers)["statusCode"] == 409
+    assert len(sqs.messages) == queued
+
+
+def test_a_second_submit_is_about_the_newest_attempt(platform):
+    """An earlier attempt that ran out must not turn "already submitted" into
+    "too late": the page would tell the student their paper was lost."""
+    allow_attempts(platform, 2)
+    run_out(platform, _json(start(platform)))
+    paper = _json(start(platform))
+    assert submit(platform, _correct_answers(paper))["statusCode"] == 202
+    again = submit(platform, _correct_answers(paper))
+    assert _json(again)["error"]["code"] == "ALREADY_SUBMITTED"
 
 
 def test_submit_without_starting_is_rejected(platform):
@@ -355,20 +406,33 @@ def test_expired_attempt_cannot_be_submitted(platform):
     assert _json(response)["error"]["code"] == "ATTEMPT_EXPIRED"
 
 
-def test_expired_attempt_is_not_resumed_as_in_progress(platform):
+def test_an_attempt_that_ran_out_is_a_used_attempt(platform):
+    """Opening the paper, letting the time run out and opening it again used to
+    hand out a new paper every time, whatever the limit."""
     paper = _json(start(platform))
-    platform.stub.submissions.items[(paper["submissionId"], None)]["expiresAt"] = "2020-01-01T00:00:00Z"
+    run_out(platform, paper)
+    refused = start(platform)
+    assert refused["statusCode"] == 429
+    assert _json(refused)["error"]["code"] == "ATTEMPT_LIMIT_REACHED"
+    # Nothing was handed in, so there is no paper to point at.
+    assert _json(refused)["error"]["details"] == {"maxAttempts": 1}
+
+    allow_attempts(platform, 2)
     second = _json(start(platform))
-    assert second["submissionId"] != paper["submissionId"]
+    assert second["submissionId"] != paper["submissionId"] and second["resumed"] is False
+    assert platform.stub.submissions.items[(second["submissionId"], None)]["attemptNo"] == 2
 
 
-def test_attempt_limit_is_enforced(platform):
+def test_attempt_limit_is_enforced_and_names_the_students_own_paper(platform):
     paper = _json(start(platform))
     submit(platform, _correct_answers(paper))
     drain_queue(platform)
     response = start(platform)
     assert response["statusCode"] == 429
     assert _json(response)["error"]["code"] == "ATTEMPT_LIMIT_REACHED"
+    # With this a student who closed the page can still open the score.
+    assert _json(response)["error"]["details"] == {
+        "maxAttempts": 1, "submissionId": paper["submissionId"]}
 
 
 # --- results ----------------------------------------------------------------
@@ -389,6 +453,26 @@ def test_answer_key_is_revealed_only_after_grading(platform):
     drain_queue(platform)
     graded = _json(result(platform, paper["submissionId"]))
     assert all("correctIndex" in entry for entry in graded["review"])
+
+
+def test_the_review_speaks_of_the_options_the_student_saw(platform):
+    """The grader works with the authored order. Handing its positions to the
+    student named the wrong options once the paper was shuffled."""
+    paper = _json(start(platform))
+    served = {q["questionId"]: q for q in paper["questions"]}
+    assert [q["options"] for q in paper["questions"]] != [q["options"] for q in QUESTIONS]
+    first, second, third, blank = [q["questionId"] for q in paper["questions"]]
+    submit(platform, {first: 0, second: 1, third: 3, blank: None})
+    drain_queue(platform)
+
+    review = {e["questionId"]: e for e in _json(result(platform, paper["submissionId"]))["review"]}
+    correct_text = {q["text"]: q["options"][q["answerIndex"]] for q in QUESTIONS}
+    assert {qid: entry["chosenIndex"] for qid, entry in review.items()} == {
+        first: 0, second: 1, third: 3, blank: None}
+    for question_id, entry in review.items():
+        assert entry["text"] == served[question_id]["text"]
+        assert entry["options"] == served[question_id]["options"]
+        assert entry["options"][entry["correctIndex"]] == correct_text[entry["text"]]
 
 
 def test_student_cannot_read_another_students_result(platform):

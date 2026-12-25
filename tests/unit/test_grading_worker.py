@@ -168,6 +168,37 @@ def test_one_bad_message_does_not_fail_the_whole_batch(aws_stub, context):
     assert aws_stub.submissions.items[("sub_2", None)]["status"] == "graded"
 
 
+def test_a_batch_reads_each_exam_once(aws_stub, context):
+    """Up to 100 papers arrive together, nearly always for the same exam."""
+    for submission_id in ("sub_1", "sub_2", "sub_3"):
+        seed_submission(aws_stub, submission_id)
+    grading_handler.lambda_handler(sqs_event("sub_1", "sub_2", "sub_3"), context)
+    assert all(aws_stub.submissions.items[(s, None)]["status"] == "graded"
+               for s in ("sub_1", "sub_2", "sub_3"))
+    assert aws_stub.exams.calls["get"] == 1 and aws_stub.questions.calls["query"] == 1
+    # The next batch reads again, so an exam edited in between is graded as it is now.
+    seed_submission(aws_stub, "sub_4")
+    grading_handler.lambda_handler(sqs_event("sub_4"), context)
+    assert aws_stub.exams.calls["get"] == 2 and aws_stub.questions.calls["query"] == 2
+
+
+def test_a_failed_read_is_not_kept_for_the_rest_of_the_batch(aws_stub, context, monkeypatch):
+    seed_submission(aws_stub, "sub_1")
+    seed_submission(aws_stub, "sub_2")
+    query, calls = aws_stub.questions.query, []
+
+    def fail_once(**kwargs):
+        calls.append(1)
+        if len(calls) == 1:
+            raise fakes.SimulatedServiceError()
+        return query(**kwargs)
+
+    monkeypatch.setattr(aws_stub.questions, "query", fail_once)
+    outcome = grading_handler.lambda_handler(sqs_event("sub_1", "sub_2"), context)
+    assert outcome["batchItemFailures"] == [{"itemIdentifier": "m_0"}]
+    assert aws_stub.submissions.items[("sub_2", None)]["status"] == "graded"
+
+
 def test_retry_after_a_transient_failure_succeeds(aws_stub, context):
     seed_submission(aws_stub)
     aws_stub.submissions.fail_next_update = True

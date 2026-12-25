@@ -111,3 +111,8 @@ def resolve_original_index(displayed, chosen_position):
     if chosen_position < 0 or chosen_position >= len(displayed):
         return None
     return displayed[chosen_position]
+
+
+def displayed_position(displayed, original):
+    """The way back: where the student saw an original option, or None."""
+    return displayed.index(original) if original in displayed else None
