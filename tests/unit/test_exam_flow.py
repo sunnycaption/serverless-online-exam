@@ -7,6 +7,7 @@ import pytest
 import conftest
 import fakes
 from auth import handler as auth_handler
+from common import config
 from exams import handler as exams_handler
 from grading import handler as grading_handler
 from reports import handler as reports_handler
@@ -215,6 +216,32 @@ def test_reload_returns_the_same_paper(platform):
     assert second["submissionId"] == first["submissionId"]
     assert [q["questionId"] for q in second["questions"]] == [q["questionId"] for q in first["questions"]]
     assert [q["options"] for q in second["questions"]] == [q["options"] for q in first["questions"]]
+
+
+def test_a_question_added_later_does_not_change_a_running_paper(platform):
+    first = _json(start(platform))
+    added = exams_handler.lambda_handler(
+        platform.event("POST", "/exams/{examId}/questions",
+                       {"questions": [{"text": "Forgotten?", "options": ["Yes", "No"], "answerIndex": 0}]},
+                       path_params={"examId": platform.exam_id}, token=platform.admin_token),
+        platform.context,
+    )
+    assert added["statusCode"] == 201
+    # Its answer would be ignored: grading goes by the paper stored at the start.
+    assert _json(start(platform))["questions"] == first["questions"]
+
+
+def test_a_new_signing_key_does_not_change_a_running_paper(platform, monkeypatch):
+    first = _json(start(platform))
+    monkeypatch.setenv("JWT_SECRET", "another-secret-key-of-at-least-32-bytes")
+    config.reset_secret_cache()
+    login = auth_handler.lambda_handler(
+        platform.event("POST", "/auth/login",
+                       {"email": "student@example.com", "password": "Str0ng!pass"}),
+        platform.context,
+    )
+    again = _json(start(platform, token=_json(login)["accessToken"]))
+    assert (again["submissionId"], again["questions"]) == (first["submissionId"], first["questions"])
 
 
 def test_two_students_get_different_orders(platform):
