@@ -17,8 +17,8 @@ how single-table designs end up with indexes nobody queries.
 | A3 | Register: create a user, rejecting duplicate emails atomically | Rare | `users` TransactWriteItems, two conditional puts |
 | A4 | List exams with a given status, newest first | Moderate | `exams` GSI `status-index` |
 | A5 | Fetch one exam's metadata | Every `/start` | `exams` GetItem |
-| A6 | Fetch every question for an exam, without the answer key | Every `/start` | `questions` Query on `examId` + `ProjectionExpression` |
-| A7 | Fetch every question for an exam, with the answer key | Once per grading | `questions` Query on `examId` |
+| A6 | Fetch every question for an exam, without the answer key | Every `/start`, and once per graded result | `questions` Query on `examId` + `ProjectionExpression` |
+| A7 | Fetch every question for an exam, with the answer key | Once per exam and grading batch | `questions` Query on `examId` |
 | A8 | Find this student's attempts at this exam | Every `/start` and `/submit` | `submissions` GSI `userExam-index` |
 | A9 | Fetch one submission in full, consistently | Every `/submit`, `/results`, grading | `submissions` GetItem, `ConsistentRead` |
 | A10 | List every finished submission for an exam | CSV export, stats | `submissions` GSI `exam-index` |
@@ -160,7 +160,7 @@ billed from the first request.
 Measured per attempt (derivation in `scripts/cost_model.py`):
 
 * **17 write request units** — 1 login counter, 3 start, 5 submit, 8 grading
-* **23 read request units** — 5 auth checks, 2 login, 4 start, 2 submit, 6 result polls, 4 grading
+* **22 read request units** — 5 auth checks, 2 login, 4 start, 2 submit, 7 result polls, 2 grading
 
 The projection choice is visible in that write figure. With `ProjectionType: ALL`
 on both submission indexes, each index would mirror the full item, including

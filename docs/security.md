@@ -159,9 +159,10 @@ Three properties worth stating explicitly, each with a test:
    `authenticate` would fail the suite.
 2. **A student cannot read another student's result.** Ownership is checked
    against the authenticated `userId`.
-3. **The client never chooses which submission to submit.** The server resolves
-   the attempt from the authenticated identity, so there is no id for an attacker
-   to substitute.
+3. **A student can only submit their own attempt.** The page says which paper its
+   answers belong to, and the server compares the owner of that attempt with the
+   authenticated `userId`. The id of somebody else's paper gets the same answer as an
+   unknown one.
 
 ### 4.1 The administrator registration gate
 
@@ -186,15 +187,10 @@ Six tests cover it, including the fail-closed path and a check that the code is
 never echoed back or persisted. The live integration suite asserts that an
 unauthenticated caller cannot self-assign the admin role.
 
-To create the first admin:
-
-```bash
-CODE=$(aws ssm get-parameter --name /serverless-online-exam/dev/admin-code \
-         --with-decryption --query Parameter.Value --output text)
-curl -s -X POST "$API_BASE_URL/auth/register" -H 'Content-Type: application/json' \
-  -d "{\"email\":\"admin@example.com\",\"password\":\"Str0ng!pass\",
-       \"fullName\":\"Le Thi Thanh Thuy\",\"role\":\"admin\",\"adminCode\":\"$CODE\"}"
-```
+`scripts/create-exam.py` and `load-tests/seed_users.py` take the code from the
+environment and register an administrator with a random address and password for each
+run. Both are forgotten when the script ends. The first version used a fixed password,
+which anybody could have read in this repository.
 
 A residual weakness worth stating: a shared code is a bearer secret. Anyone who
 learns it can create admins until it is rotated. A stronger design would have an
@@ -214,6 +210,8 @@ admin account, the gate plus rotation is a reasonable stopping point.
 * **Stable per attempt**, so a refresh returns the same paper.
 * **Different per attempt**, so "question 7 is B" is useless between students.
   50 submissions produce 50 distinct orders in the test.
+* **Every started attempt counts**, also one whose time ran out, so nobody can
+  collect papers by opening the exam and waiting.
 * **Separate streams per purpose**, so the question order and each question's
   option order never share a byte stream.
 * Correct answers are never sent before grading, and the serving function does
@@ -225,6 +223,8 @@ What this does **not** defend against:
 two students sitting side by side can still read each other's screens, and
 nothing here prevents a student having a second browser or an open textbook.
 Server-side shuffling raises the cost of sharing answers; it is not proctoring.
+A graded paper also shows the correct answers at once, while others may still be
+sitting the same exam.
 
 ## 6. Data protection
 
@@ -232,6 +232,7 @@ Server-side shuffling raises the cost of sharing answers; it is not proctoring.
 |---|---|
 | DynamoDB tables | SSE enabled, AWS-owned key |
 | S3 reports bucket | all four public-access blocks on, AES256 default encryption, versioning, a bucket policy denying any non-TLS request, 30-day lifecycle expiry |
+| S3 code bucket (function code, exam page) | all four public-access blocks on, AES256; the page leaves it only through API Gateway |
 | SQS queues | `SqsManagedSseEnabled` |
 | SSM parameter | SecureString |
 | In transit | HTTPS only; API Gateway does not serve plain HTTP |
@@ -261,14 +262,16 @@ The Learner Lab forbids creating IAM roles, so every function runs the
 pre-existing `LabRole`. This is **more permissive than it should be** and is the
 single biggest gap in this design. Stated plainly rather than glossed over:
 `LabRole` grants broad access across many services, so the grading worker could
-in principle read any table, not only the three it needs.
+in principle read any table, not only the three it needs. API Gateway uses the same
+role to read the exam page.
 
 Outside the lab, each function would get its own role limited to its own
 resources and actions: for example, the submissions function would hold
 `dynamodb:GetItem` and `dynamodb:Query` on exactly the four table ARNs plus
 their indexes, `dynamodb:PutItem` and `dynamodb:UpdateItem` on `submissions`
 only, and `sqs:SendMessage` on the one queue ARN — and notably **not**
-`dynamodb:Scan` or any `s3:*`. `infra/validate_template.py` enforces that no
+`dynamodb:Scan` or any `s3:*`. API Gateway would get `s3:GetObject` on the one
+object that is the page. `infra/validate_template.py` enforces that no
 IAM resource is ever added to the template, so this constraint cannot be
 violated by accident.
 
@@ -277,10 +280,33 @@ violated by accident.
 | Risk | Status |
 |---|---|
 | `LabRole` is over-privileged | Accepted; forced by the lab. Documented above. |
-| No CORS, so no browser client yet | Known gap, `api-design.md` has the fix |
+| Correct answers are visible to whoever has finished, while others still write | Accepted. Showing the review only after an exam is closed would solve it |
+| A script inside the page could read the token | Accepted, see section 10 for what keeps scripts out |
 | No WAF or bot protection | Out of scope; stage throttling is the only rate control |
 | No audit trail beyond CloudWatch Logs | 7-day retention by default, for cost |
 | No MFA for admins | Out of scope |
 | Admin role is self-assignable at registration | **Fixed.** Found while writing this document: `role: "admin"` was accepted from any caller. Now gated by a registration code (section 4.1). Still not ideal — a shared code is weaker than an admin-only invite flow — but no longer an open door. |
 | Presigned URLs are bearer capabilities | Anyone with the link can download for 15 minutes |
 | Secret briefly exists in a temp file during deployment | Accepted. `chmod 600`, unlinked immediately. The alternative, `--value`, is worse: it exposes the secret in `ps aux` to every user on the machine |
+
+## 10. The exam page
+
+`web/index.html` is one file without a framework. The tests are in
+`tests/unit/test_web_page.py` and, in a real Chrome, `tests/browser/test_exam_page.py`.
+
+* **Text stays text.** Questions, options, explanations and names are written by people.
+  The page puts them in as text, never as HTML, so markup in a question is shown and
+  not carried out (`test_markup_in_a_question_stays_text`).
+* **Nothing else runs.** The Content Security Policy in the page allows one script and one
+  style sheet, both by their SHA-256, and requests to its own address. A test compares the
+  hashes with the file (`test_the_browser_runs_only_this_script`).
+* **The token is in `sessionStorage`.** It survives a reload and is gone when the tab is
+  closed. A script inside the page could read it, which is why the two points above matter.
+  An `HttpOnly` cookie would be out of reach for scripts, but the API would then need
+  protection against forged requests from other sites.
+* **One tab, two people.** When somebody else logs in, the paper, the choices and the score
+  of the one before are dropped (`test_the_next_person_does_not_see_the_paper`).
+* **The page decides nothing.** The deadline, the owner of a paper and the score are checked
+  or computed on the server. The clock in the page is there to be looked at.
+* **Errors of S3 stay inside.** S3 names the bucket and the key in its errors. API Gateway
+  replaces them with a fixed text.

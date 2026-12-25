@@ -71,7 +71,7 @@ submit, three result polls. The derivation from the code is commented in
 | API Gateway requests | 6 |
 | Lambda invocations | 6.2 |
 | Lambda GB-seconds | 0.348 |
-| DynamoDB read request units | 23 |
+| DynamoDB read request units | 22 |
 | DynamoDB write request units | 17 |
 | SQS requests | 1.2 |
 | CloudWatch Logs | 5 KB |
@@ -79,9 +79,14 @@ submit, three result polls. The derivation from the code is commented in
 
 The fraction of a Lambda invocation is the grading worker. SQS hands it whatever has
 arrived within a second, up to 100 papers; in the last load tests that was 6.2 papers on
-average.
+average. The worker reads the exam and its answers once for all of them. The first version
+read them for every paper, but did not read the questions for the review: that was 23 read
+units.
 
-**One attempt costs $0.000046, about 0.005 US cents.**
+**One attempt costs $0.000045, about 0.005 US cents.**
+
+A student who uses the exam page adds two requests, the page itself (8 KB, compressed) and
+the list of exams. Calculated from the same prices that is another $0.000009.
 
 ## 3. Cost at scale
 
@@ -91,9 +96,9 @@ One attempt per student per month, 12 alarms, 1 dashboard, 4 CSV exports.
 |---|---|---|---|
 | 200 | $4.26 | $0.26 | $0.009 |
 | 500 | $4.27 | $0.27 | $0.023 |
-| 1,000 | $4.30 | $0.29 | $0.046 |
-| 10,000 | $4.71 | $0.61 | $0.456 |
-| 1,000,000 | $49.82 | $36.89 | $45.573 |
+| 1,000 | $4.30 | $0.29 | $0.045 |
+| 10,000 | $4.71 | $0.60 | $0.455 |
+| 1,000,000 | $49.70 | $36.77 | $45.448 |
 
 $4.25 a month is fixed: the dashboard, the alarms and the stored data. The last
 column is what the students themselves cost.
@@ -110,19 +115,20 @@ At 1,000 students, before free tier:
 | API Gateway requests | $0.0210 | 0.5% |
 | DynamoDB writes | $0.0106 | 0.2% |
 | Lambda duration | $0.0058 | 0.1% |
-| DynamoDB reads | $0.0029 | 0.1% |
+| DynamoDB reads | $0.0027 | 0.1% |
 | CloudWatch Logs | $0.0025 | 0.1% |
 | Lambda requests | $0.0012 | 0.0% |
 | API Gateway data out | $0.0010 | 0.0% |
 | SQS requests | $0.0005 | 0.0% |
 | SNS | $0.0004 | 0.0% |
 | S3 exports | $0.0003 | 0.0% |
-| **Total** | **$4.2962** | 100% |
+| **Total** | **$4.2961** | 100% |
 
 At this size the system costs almost nothing to use and $4.20 a month to watch.
 The alarms have to stay, because they are how anyone learns that something broke.
-The dashboard only matters while somebody looks at it, so deleting it between exam
-periods saves 70% of the bill.
+The dashboard only matters while somebody looks at it, so between exam periods
+`DASHBOARD=off bash infra/deploy.sh` removes it and saves 70% of the bill. The next
+deployment without `DASHBOARD=off` brings it back.
 
 The first version of this document left the dashboard out and gave $1.25 a month.
 Cost Explorer showed the difference.
@@ -196,9 +202,12 @@ Deployed, nobody using it, per month:
 | SNS and S3 | $0.0006 | $0.0002 |
 | **Total** | **$4.25** | **$0.25** |
 
-Nothing else charges while idle: no provisioned capacity, no EC2, no NAT Gateway, no
-load balancer. A single `t3.small` that runs all month costs about $15, before any
-database.
+Without the dashboard the full price is $1.25. Nothing else charges while idle: no
+provisioned capacity, no EC2, no NAT Gateway, no load balancer. A single `t3.small` that
+runs all month costs about $15, before any database.
+
+`infra/cleanup.sh --all` ends the idle cost: it deletes everything and then asks every
+service whether something is left.
 
 ## 7. Cost controls already in the design
 
@@ -244,11 +253,11 @@ bash scripts/run-week3.sh billing     # writes evidence/week3/after/19-billing.t
 
 ## 9. What would change at real scale
 
-The cost per student stays flat, so 1,000,000 attempts a month cost $45.57 plus the
+The cost per student stays flat, so 1,000,000 attempts a month cost $45.45 plus the
 fixed part.
 
-1. **API Gateway becomes the largest item**: $21.00 of the $45.57, followed by
-   DynamoDB with $13.50 and Lambda with $7.04.
+1. **API Gateway becomes the largest item**: $21.00 of the $45.45, followed by
+   DynamoDB with $13.38 and Lambda with $7.04.
 2. **Concurrency becomes the limit long before cost does.** 10,000 students working
    at the pace of the load test send 536 requests a second and keep 13 instances of the
    exam function busy on average. Keeping refusals at 0.1% takes 25 (Erlang-B, 24 ms per

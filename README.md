@@ -8,14 +8,15 @@ Role:       Team Leader
 ```
 
 An online multiple-choice exam platform built entirely on AWS serverless
-services. Students sit an exam whose questions and options are shuffled
+services. Students sit an exam in the browser, with questions and options shuffled
 server-side per attempt, submit once, and are graded asynchronously through a
 queue. Staff export cohort results as CSV from S3.
 
 **Repository:** https://github.com/sunnycaption/serverless-online-exam
 
-**Status:** week 3 of 4. The platform runs on AWS and was load-tested with 200, 500
-and 1,000 simulated users on 2026-12-23. [`PROGRESS.md`](PROGRESS.md) lists what has
+**Status:** week 4 of 4. The platform runs on AWS and was load-tested with 200, 500
+and 1,000 simulated users on 2026-12-23. The exam page and the complete clean-up are
+new: tested offline, not yet run on AWS. [`PROGRESS.md`](PROGRESS.md) lists what has
 been run, where the output is, and what is still open.
 
 ---
@@ -25,8 +26,8 @@ been run, where the output is, and what is still open.
 | Document | What is in it |
 |---|---|
 | [`docs/architecture.md`](docs/architecture.md) | Diagram, request flows, design decisions and the alternatives rejected, failure modes |
-| [`docs/api-design.md`](docs/api-design.md) | All 12 endpoints with examples, conventions, throttling |
-| [`docs/security.md`](docs/security.md) | 15 JWT attacks and their controls, passwords, validation, anti-cheating, residual risks |
+| [`docs/api-design.md`](docs/api-design.md) | The 12 endpoints and the exam page, with examples, conventions, throttling |
+| [`docs/security.md`](docs/security.md) | 15 JWT attacks and their controls, passwords, validation, anti-cheating, the page, residual risks |
 | [`docs/dynamodb-design.md`](docs/dynamodb-design.md) | Access patterns, why four tables, index projections |
 | [`docs/load-test-plan.md`](docs/load-test-plan.md) | Capacity model, procedure, measured results |
 | [`docs/cost-estimation.md`](docs/cost-estimation.md) | Unit prices, cost at 200 to 1,000,000 students, cost of the load tests, actual bill |
@@ -46,6 +47,7 @@ Browser / Locust
 API Gateway REST  -- stage limit 100 req/s; start, submit, results 40 req/s each
        |              Lambda full -> 429 SERVER_BUSY, Retry-After: 2
        |
+       +-- /app         no Lambda             -> exam page, one HTML file on S3 (private)
        +-- auth         1769 MB, 1 instance   -> users
        +-- exams         256 MB, 1 instance   -> exams, questions
        +-- submissions  1024 MB, 5 instances  -> submissions  --SendMessage--> SQS
@@ -65,6 +67,7 @@ API Gateway REST  -- stage limit 100 req/s; start, submit, results 40 req/s each
 
 | Layer | Choice | Note |
 |---|---|---|
+| Page | one HTML file | no framework, loads nothing from elsewhere; API Gateway returns it from S3 at `/app` |
 | API | API Gateway **REST** | REST, not HTTP API, which cannot turn its own 500 into a 429 |
 | Compute | Lambda, Python 3.12 | **no layers, no VPC**; the five functions share the 10 instances the lab allows |
 | Data | DynamoDB on-demand, 4 tables, 3 GSIs | SSE, TTL on submissions |
@@ -73,12 +76,12 @@ API Gateway REST  -- stage limit 100 req/s; start, submit, results 40 req/s each
 | Monitoring | CloudWatch + SNS | 12 alarms, 1 dashboard |
 | IaC | **plain CloudFormation** | no SAM CLI needed; creates no IAM resources |
 | Auth | self-implemented JWT HS256 | no Cognito; stdlib `hmac` only |
-| Tests | pytest | 340 tests run offline, 14 against a live stack |
+| Tests | pytest | 390 tests run offline, 25 use the page in Chrome, 17 need a live stack |
 | Load | Locust | plus a capacity model checked against every measured run |
 
 **Zero runtime dependencies.** The functions import only the Python standard
 library plus the boto3 the Lambda runtime already provides, so each deployment
-package is about 21 KB and needs no `pip install`, no layer and no container.
+package is 21 to 24 KB and needs no `pip install`, no layer and no container.
 That is what makes deployment inside a short Learner Lab session reliable.
 
 ## Repository layout
@@ -91,12 +94,14 @@ src/            Lambda source. common/ is bundled into every function's zip.
   submissions/  start, submit, results  <- the load-tested path
   grading/      SQS worker
   reports/      CSV export to S3
+web/            index.html, the exam page
 infra/          template-week1.yaml, deploy.sh, verify.sh, cleanup.sh,
-                package.sh, validate_template.py
+                package.sh, validate_template.py, mutation_test.py
 scripts/        set-aws-creds.{sh,ps1}, check-env.sh, run-week2.sh, run-week3.sh,
+                run-week4.sh, create-exam.py, sample-exam.json,
                 cost_model.py, measured_cost.py
-tests/          unit/ (offline), integration/ (live API), fakes.py,
-                harness/ (mock AWS CLI)
+tests/          unit/ (offline), browser/ (the page in Chrome), integration/ (live API),
+                fakes.py, harness/ (mock AWS CLI, the platform on one computer)
 load-tests/     locustfile.py, seed_users.py, concurrency_model.py,
                 analyze_results.py, fetch_cloudwatch.py
 docs/           architecture, api-design, security, dynamodb-design,
@@ -119,12 +124,15 @@ pip install -r requirements-dev.txt
 
 # 3. Run everything that works without AWS
 python3 -m pytest tests/unit -q         # offline tests
-python3 infra/validate_template.py      # 12 rules over the template
+python3 infra/validate_template.py      # 13 rules over the template
 python3 infra/mutation_test.py          # 8 deliberate errors, all must be caught
 bash infra/package.sh                   # build the five Lambda zips
 python3 load-tests/concurrency_model.py --compare         # model against the measured runs
 python3 load-tests/analyze_results.py evidence/week3/after # results from the raw files
 python3 scripts/cost_model.py           # cost model
+python3 tests/harness/local_server.py   # sit an exam: open the address it prints
+#    The page in Chrome, needs an installed Chrome and `pip install playwright`
+python3 -m pytest tests/browser -q
 
 # 4. Deploy (needs Learner Lab credentials)
 source scripts/set-aws-creds.sh
@@ -133,7 +141,8 @@ bash infra/deploy.sh
 bash infra/verify.sh
 
 # 5. Clean up at the end of the session
-bash infra/cleanup.sh
+bash infra/cleanup.sh                   # keeps exported results, uploaded code and keys
+bash infra/cleanup.sh --all             # keeps nothing and asks every service what is left
 ```
 
 With Docker instead:
@@ -162,6 +171,7 @@ docker compose run --rm validate
 | us-east-1 / us-west-2 only | `deploy.sh` refuses any other region | `evidence/week3/after/01-deploy.txt` |
 | LabRole, no IAM users or roles | validator rejects any IAM resource | `python3 infra/validate_template.py` |
 | `Project` / `Owner` tags | validator requires both on every taggable resource | `python3 infra/validate_template.py` |
+| Resources deleted after use | `infra/cleanup.sh`, with `--all` nothing stays | not yet run on AWS, `tests/unit/test_cleanup_script.py` |
 | Weekly worklog with hours | `WORKLOG.md` | weeks 1 to 3 |
 | Architecture diagram | `docs/diagrams/architecture.{svg,png,pdf}` | |
 

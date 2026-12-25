@@ -22,11 +22,16 @@ Base URL: `https://{restApiId}.execute-api.{region}.amazonaws.com/{stage}`
 | GET | `/results/{submissionId}` | owner or admin | submissions | 200 |
 | POST | `/reports/exams/{examId}/export` | **admin** | reports | 200 |
 | GET | `/reports/exams/{examId}/stats` | **admin** | reports | 200 |
+| GET | `/app` | public | none | 200, the exam page as HTML |
 
-Only the two `/auth` routes are public. `infra/validate_template.py` checks that
-this list and the routes registered in the handlers match exactly, in both
-directions, so a route can neither be exposed without an implementation nor
-implemented without being reachable.
+Only the page and the two `/auth` routes are public. `infra/validate_template.py`
+checks that the first twelve lines and the routes registered in the handlers match
+exactly, in both directions, so a route can neither be exposed without an
+implementation nor implemented without being reachable.
+
+`/app` has no function. API Gateway reads the page from the private code bucket and
+returns it, and the validator accepts no other target for this route. If S3 does not
+return the page, the answer is a `502` with the code `PAGE_UNAVAILABLE`.
 
 ## 2. Conventions
 
@@ -52,7 +57,7 @@ A `409` is used wherever the request was well-formed and authorised but the
 resource was in the wrong state. That distinction matters to the client: a 400
 means "fix your request", a 409 means "the world is not as you assumed".
 
-**Security headers** on every response: `X-Content-Type-Options: nosniff`,
+**Security headers** on every response, the page included: `X-Content-Type-Options: nosniff`,
 `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer`, `Cache-Control: no-store`,
 `Strict-Transport-Security`.
 
@@ -124,19 +129,33 @@ Three things to notice:
 
 `409 EXAM_NOT_PUBLISHED`, `409 NO_QUESTIONS`, `429 ATTEMPT_LIMIT_REACHED`.
 
+An attempt counts from its start, also when its time runs out without a submit.
+Otherwise opening the paper and waiting would bring a new one every time. Only an
+attempt that could not be graded is given back. If the student has handed in a paper
+before, the 429 names the newest one, so that a client can open its score:
+
+```json
+{ "error": { "code": "ATTEMPT_LIMIT_REACHED",
+             "message": "Attempt limit reached for this exam",
+             "details": { "maxAttempts": 1, "submissionId": "sub_2b91..." } } }
+```
+
 ### `POST /exams/{examId}/submit`
 
 ```json
-{ "answers": { "q_77ab...": 1, "q_9c02...": 0, "q_4d81...": null } }
+{ "submissionId": "sub_2b91...",
+  "answers": { "q_77ab...": 1, "q_9c02...": 0, "q_4d81...": null } }
 ```
 
 The value is the **displayed position** the student clicked, 0-based within the
 options as they were served. `null` means unanswered and scores zero. The server
 maps positions back to original indices with the stored permutation.
 
-Note what the client does *not* send: a `submissionId`. The server resolves which
-attempt is being submitted from the authenticated identity, so one student
-cannot submit against another's attempt.
+`submissionId` is optional and says which paper the answers belong to. Without it the
+server takes the student's newest attempt. The page always sends it, because a tab
+that slept past the end of one attempt must not hand in the next one with the old
+answers. The server compares the owner of the attempt with the authenticated identity:
+the id of another student's paper gets the same `409 NO_ACTIVE_ATTEMPT` as an unknown one.
 
 `202`:
 
@@ -152,6 +171,10 @@ treated as errors, so a buggy client cannot make a valid submission fail, but
 the count is reported so the behaviour is visible.
 
 `409 ALREADY_SUBMITTED`, `409 NO_ACTIVE_ATTEMPT`, `409 ATTEMPT_EXPIRED`.
+
+Sending the same submit twice is safe. If the answers were stored but SQS did not take
+the message, the second request is answered with `ALREADY_SUBMITTED` as well, and it puts
+the paper into the queue again.
 
 ### `GET /results/{submissionId}`
 
@@ -172,9 +195,14 @@ disclosed before grading completes. After grading:
   "earnedPoints": 17, "totalPoints": 20, "passed": true,
   "gradedAt": "2026-12-09T03:50:12Z",
   "review": [ { "questionId": "q_77ab...", "status": "correct",
-                "chosenIndex": 0, "correctIndex": 0,
+                "text": "Which AWS service runs code without servers?",
+                "options": ["Amazon EC2", "AWS Lambda", "AWS Batch", "Amazon ECS"],
+                "chosenIndex": 1, "correctIndex": 1,
                 "points": 2, "maxPoints": 2, "explanation": "..." } ] }
 ```
+
+`options`, `chosenIndex` and `correctIndex` follow the order in which this student saw
+the options, not the order of the author.
 
 `403 NOT_YOUR_SUBMISSION` for another student's result. 403 rather than 404 is
 deliberate: the caller is authenticated and submission ids are opaque random
@@ -248,12 +276,10 @@ the client never sees overload as a server error.
 
 ## 5. Known gaps
 
-* **No CORS.** The router answers `OPTIONS` with 204, but API Gateway has no
-  `OPTIONS` route defined, so a browser preflight gets 403 before reaching
-  Lambda. Fix: add an `OPTIONS` operation per path with a MOCK integration
-  returning `Access-Control-Allow-Origin`, `-Headers` and `-Methods`. Needed
-  before any browser front end; not needed for curl, the integration tests or
-  Locust.
+* **No CORS.** The page has the same address as the API, so its requests need none.
+  A front end on another address would: API Gateway has no `OPTIONS` route, and a
+  browser's preflight gets 403. It would take an `OPTIONS` operation per path with a
+  MOCK integration returning `Access-Control-Allow-Origin`, `-Headers` and `-Methods`.
 * **No refresh tokens.** A one-hour token outlives a 30-minute exam.
 * **No pagination on `/exams`.** Capped at 100 via `?limit`, no cursor.
 * **No request validation models in API Gateway.** All validation happens in
