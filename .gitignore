@@ -39,6 +39,7 @@ coverage.xml
 # reason to version them.
 build/
 *.zip
+*.tgz
 packaged-template.yaml
 
 # --- load test output -------------------------------------------------------

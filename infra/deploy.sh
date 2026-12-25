@@ -160,12 +160,17 @@ if aws s3api head-bucket --bucket "${CODE_BUCKET}" --region "${REGION}" 2>/dev/n
   echo "Bucket already exists."
 else
   echo "Creating bucket."
-  if [[ "${REGION}" == "us-east-1" ]]; then
-    aws s3api create-bucket --bucket "${CODE_BUCKET}" --region "${REGION}" >/dev/null
-  else
-    aws s3api create-bucket --bucket "${CODE_BUCKET}" --region "${REGION}" \
-        --create-bucket-configuration "LocationConstraint=${REGION}" >/dev/null
-  fi
+  LOCATION=()
+  [[ "${REGION}" == "us-east-1" ]] \
+    || LOCATION=(--create-bucket-configuration "LocationConstraint=${REGION}")
+  # Right after cleanup.sh --all, S3 may not have given the old bucket's name back yet.
+  for ATTEMPT in {1..20}; do
+    PROBLEM="$(aws s3api create-bucket --bucket "${CODE_BUCKET}" --region "${REGION}" \
+      "${LOCATION[@]}" 2>&1 >/dev/null)" && break
+    [[ "${PROBLEM}" == *OperationAborted* && "${ATTEMPT}" -lt 20 ]] || die "${PROBLEM}"
+    echo "  the name is not free again yet, next try in 15 s"
+    sleep 15
+  done
   aws s3api put-public-access-block --bucket "${CODE_BUCKET}" \
       --public-access-block-configuration \
       'BlockPublicAcls=true,IgnorePublicAcls=true,BlockPublicPolicy=true,RestrictPublicBuckets=true' \

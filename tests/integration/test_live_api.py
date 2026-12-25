@@ -8,6 +8,7 @@ Skipped unless API_BASE_URL is set, so `pytest` stays green offline:
 This is the test to run right after `infra/deploy.sh`, and its output is worth
 capturing as Week 2 evidence.
 """
+import json
 import os
 import time
 import uuid
@@ -15,6 +16,11 @@ import uuid
 import pytest
 
 requests = pytest.importorskip("requests", reason="requests is a dev dependency")
+
+ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+with open(os.path.join(ROOT, "scripts", "sample-exam.json"), encoding="utf-8") as sample:
+    EXAM = json.load(sample)
+CORRECT = {q["text"]: q["options"][q["answerIndex"]] for q in EXAM["questions"]}
 
 BASE_URL = os.environ.get("API_BASE_URL", "").rstrip("/")
 # Admin creation is gated by a code held in SSM; see docs/security.md.
@@ -82,19 +88,23 @@ def published_exam(admin):
     assert created.status_code == 201, created.text
     exam_id = created.json()["exam"]["examId"]
 
-    questions = {
-        "questions": [
-            {"text": "Serverless compute service on AWS?",
-             "options": ["Lambda", "EC2", "ECS", "Batch"], "answerIndex": 0, "points": 1},
-            {"text": "Managed NoSQL key-value database?",
-             "options": ["RDS", "DynamoDB", "Aurora", "Neptune"], "answerIndex": 1, "points": 1},
-        ]
-    }
-    added = post("/exams/%s/questions" % exam_id, questions, token=admin)
+    added = post("/exams/%s/questions" % exam_id, {"questions": EXAM["questions"]}, token=admin)
     assert added.status_code == 201, added.text
     published = post("/exams/%s/status" % exam_id, {"status": "published"}, token=admin)
     assert published.status_code == 200, published.text
     return exam_id
+
+
+def wait_for_grade(submission_id, token):
+    """Grading is asynchronous, so ask until it is done."""
+    deadline = time.time() + 60
+    while time.time() < deadline:
+        response = get("/results/%s" % submission_id, token=token)
+        assert response.status_code == 200, response.text
+        if response.json().get("status") == "graded":
+            return response.json()
+        time.sleep(2)
+    pytest.fail("grading did not finish within 60 seconds")
 
 
 def test_unauthenticated_request_is_rejected():
@@ -135,6 +145,19 @@ def test_security_headers_are_returned(student):
     assert headers.get("X-Content-Type-Options") == "nosniff"
 
 
+def test_the_exam_page_arrives_unchanged():
+    """One changed byte in its script and the browser refuses to run it: the page
+    allows only the script with the right hash."""
+    page = get("/app")
+    assert page.status_code == 200, page.text[:300]
+    with open(os.path.join(ROOT, "web", "index.html"), encoding="utf-8") as handle:
+        assert page.content.decode("utf-8").splitlines() == handle.read().splitlines()
+    assert page.headers["Content-Type"] == "text/html; charset=utf-8"
+    assert page.headers["Cache-Control"] == "no-store"
+    assert page.headers["X-Content-Type-Options"] == "nosniff"
+    assert page.headers["X-Frame-Options"] == "DENY"
+
+
 def test_full_exam_lifecycle(student, published_exam):
     started = post("/exams/%s/start" % published_exam, token=student)
     assert started.status_code == 200, started.text
@@ -146,10 +169,8 @@ def test_full_exam_lifecycle(student, published_exam):
     resumed = post("/exams/%s/start" % published_exam, token=student).json()
     assert resumed["submissionId"] == paper["submissionId"] and resumed["resumed"] is True
 
-    correct_text = {"Serverless compute service on AWS?": "Lambda",
-                    "Managed NoSQL key-value database?": "DynamoDB"}
     answers = {
-        question["questionId"]: question["options"].index(correct_text[question["text"]])
+        question["questionId"]: question["options"].index(CORRECT[question["text"]])
         for question in paper["questions"]
     }
     submitted = post("/exams/%s/submit" % published_exam, {"answers": answers}, token=student)
@@ -160,21 +181,40 @@ def test_full_exam_lifecycle(student, published_exam):
     assert post("/exams/%s/submit" % published_exam, {"answers": answers},
                 token=student).status_code == 409
 
-    # Poll for the asynchronous grading result.
-    deadline = time.time() + 60
-    graded = None
-    while time.time() < deadline:
-        response = get("/results/%s" % submission_id, token=student)
-        assert response.status_code == 200, response.text
-        if response.json().get("status") == "graded":
-            graded = response.json()
-            break
-        time.sleep(2)
-
-    assert graded is not None, "grading did not finish within 60 seconds"
+    graded = wait_for_grade(submission_id, student)
     assert graded["score"] == 100.0, graded
     assert graded["correctCount"] == len(paper["questions"])
     assert graded["passed"] is True
+
+
+def test_two_students_get_the_same_exam_in_different_orders(published_exam):
+    papers = []
+    for _ in range(2):
+        started = post("/exams/%s/start" % published_exam, token=register_and_login()[0])
+        papers.append({q["text"]: q["options"] for q in started.json()["questions"]})
+    first, second = papers
+    assert set(first) == set(second) == set(CORRECT)
+    assert list(first) != list(second), "both got the questions in the same order"
+    assert first != second, "both got the options in the same order"
+
+
+def test_the_review_shows_the_paper_the_student_had(published_exam):
+    token, _ = register_and_login()
+    paper = post("/exams/%s/start" % published_exam, token=token).json()
+    always_the_first = {q["questionId"]: 0 for q in paper["questions"]}
+    post("/exams/%s/submit" % published_exam, {"answers": always_the_first}, token=token)
+
+    review = {r["questionId"]: r for r in wait_for_grade(paper["submissionId"], token)["review"]}
+    for question in paper["questions"]:
+        seen = review[question["questionId"]]
+        assert (seen["text"], seen["options"]) == (question["text"], question["options"])
+        assert seen["chosenIndex"] == 0
+        assert seen["options"][seen["correctIndex"]] == CORRECT[question["text"]]
+
+    # The only attempt is used up. The refusal says where the student's own paper is.
+    refused = post("/exams/%s/start" % published_exam, token=token)
+    assert refused.status_code == 429, refused.text
+    assert refused.json()["error"]["details"]["submissionId"] == paper["submissionId"]
 
 
 def test_student_cannot_read_another_students_result(published_exam, student):

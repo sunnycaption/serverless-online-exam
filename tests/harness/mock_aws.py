@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""A stand-in for the AWS CLI, used to exercise infra/deploy.sh and cleanup.sh without AWS.
+"""A stand-in for the AWS CLI, used to exercise the scripts in infra/ and scripts/ without AWS.
 
 Why this exists: deploy.sh is ~200 lines of bash that orchestrates a dozen AWS
 calls in a specific order, and a single malformed argument (a missing
@@ -24,6 +24,10 @@ Behaviour is switched with environment variables:
   MOCK_AWS_FAIL_GETROLE 1 to simulate the lab denying iam:GetRole
   MOCK_AWS_NO_SECRET    1 to simulate the SSM parameters not existing yet
   MOCK_AWS_NO_BUCKET    1 to simulate no bucket existing yet
+  MOCK_AWS_NAME_TAKEN   how often S3 refuses a new bucket because the old one of that
+                        name was deleted a moment ago
+  MOCK_AWS_NO_TRUST     1 to simulate a LabRole that API Gateway may not use
+  MOCK_AWS_THROUGH_ROLE what a trial call through API Gateway and LabRole answers
   MOCK_AWS_NO_STACK     1 to simulate the stack not existing yet
   MOCK_AWS_STAYS        a question such as "dynamodb list-tables" that still finds something
                         after the stack is gone
@@ -57,14 +61,22 @@ def did(*words):
         return any(json.loads(line)[:len(words)] == list(words) for line in handle)
 
 
+def exists(setting, made, gone):
+    """There from the start unless `setting` is 1, later whatever the calls so far say."""
+    there = os.environ.get(setting) != "1"
+    with open(LOG, encoding="utf-8") as handle:
+        for call in map(json.loads, handle):
+            there = call[:len(made)] == made or (there and call[:len(gone)] != gone)
+    return there
+
+
 def stack_exists():
-    created = os.environ.get("MOCK_AWS_NO_STACK") != "1" or did("cloudformation", "deploy")
-    return created and not did("cloudformation", "delete-stack")
+    return exists("MOCK_AWS_NO_STACK", ["cloudformation", "deploy"], ["cloudformation", "delete-stack"])
 
 
 def bucket_exists(name):
-    return (os.environ.get("MOCK_AWS_NO_BUCKET") != "1"
-            and not did("s3api", "delete-bucket", "--bucket", name))
+    made = ["cloudformation", "deploy"] if name == BUCKETS[0] else ["s3api", "create-bucket", "--bucket", name]
+    return exists("MOCK_AWS_NO_BUCKET", made, ["s3api", "delete-bucket", "--bucket", name])
 
 
 # What cleanup.sh asks at the end, and one thing each service answers while the stack exists.
@@ -91,6 +103,9 @@ def run_script(name, work, *arguments, typed="", **settings):
     no_waiting.chmod(0o755)
     log = work / "calls.jsonl"
     environment = {**os.environ, "AWS_REGION": "us-east-1", "STAGE": "dev",
+                   # These scripts delete things: the real command must never get into an account.
+                   "AWS_ACCESS_KEY_ID": "none", "AWS_SECRET_ACCESS_KEY": "none",
+                   "AWS_SESSION_TOKEN": "none",
                    "MOCK_AWS_LOG": str(log), **settings}
     environment["PATH"] = os.pathsep.join([str(shim.parent), environment["PATH"]])
     # Bytes, because text mode would type "\r\n" on Windows.
@@ -139,13 +154,16 @@ def main():
                 "An error occurred (AccessDenied) when calling the GetRole operation: "
                 "User is not authorized to perform: iam:GetRole\n")
             return 254
+        if "AssumeRolePolicyDocument" in joined:
+            out("" if os.environ.get("MOCK_AWS_NO_TRUST") == "1" else "apigateway.amazonaws.com")
+            return 0
         out("arn:aws:iam::%s:role/LabRole" % ACCOUNT)
         return 0
 
     # --- ssm -------------------------------------------------------------
     if argv[:2] == ["ssm", "get-parameter"]:
         name = argv[argv.index("--name") + 1]
-        if os.environ.get("MOCK_AWS_NO_SECRET") == "1" and "created" not in open(LOG).read():
+        if not exists("MOCK_AWS_NO_SECRET", ["__note__", "created"], ["ssm", "delete-parameters"]):
             sys.stderr.write("An error occurred (ParameterNotFound)\n")
             return 254
         if "--query" in argv:
@@ -174,7 +192,8 @@ def main():
         return 0
 
     if argv[:2] == ["ssm", "describe-parameters"]:
-        out("" if did("ssm", "delete-parameters") else "/serverless-online-exam/dev/jwt-secret")
+        there = exists("MOCK_AWS_NO_SECRET", ["__note__", "created"], ["ssm", "delete-parameters"])
+        out("/serverless-online-exam/dev/jwt-secret" if there else "")
         return 0
 
     # --- s3 --------------------------------------------------------------
@@ -182,6 +201,23 @@ def main():
         if not bucket_exists(argv[argv.index("--bucket") + 1]):
             sys.stderr.write("An error occurred (404) when calling the HeadBucket operation\n")
             return 254
+        return 0
+
+    if argv[:2] == ["s3api", "create-bucket"]:
+        with open(LOG, encoding="utf-8") as handle:
+            tries = sum(json.loads(line)[:2] == argv[:2] for line in handle)
+        if tries <= int(os.environ.get("MOCK_AWS_NAME_TAKEN", "0")):
+            sys.stderr.write("An error occurred (OperationAborted) when calling the CreateBucket "
+                             "operation: A conflicting conditional operation is currently in "
+                             "progress against this resource. Please try again.\n")
+            return 254
+        return 0
+
+    if argv[:2] == ["s3api", "list-objects-v2"]:
+        if not bucket_exists(argv[argv.index("--bucket") + 1]):
+            sys.stderr.write("An error occurred (NoSuchBucket) when calling the ListObjectsV2 operation\n")
+            return 254
+        out("code/dev/auth-0123456789abcdef.zip")
         return 0
 
     if argv[:2] == ["s3api", "list-buckets"]:
@@ -258,6 +294,17 @@ def main():
         return 0
 
     # --- api gateway ------------------------------------------------------
+    if argv[:2] == ["apigateway", "create-rest-api"]:
+        out("trial12345")
+        return 0
+
+    if argv[:2] == ["apigateway", "test-invoke-method"]:
+        out(os.environ.get("MOCK_AWS_THROUGH_ROLE", "200"))
+        return 0
+
+    if argv[0] == "apigateway" and argv[1].startswith(("put-", "delete-")):
+        return 0
+
     if argv[:2] == ["apigateway", "create-deployment"]:
         out(json.dumps({"id": "dep123", "createdDate": "2026-12-09T00:00:00Z"}))
         return 0

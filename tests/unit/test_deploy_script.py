@@ -29,9 +29,9 @@ pytestmark = pytest.mark.skipif(
     reason="deploy.sh needs a Linux shell with zip and python3; run this in the lab terminal",
 )
 
-# iam:GetRole denied, nothing created yet.
+# iam:GetRole denied, nothing created yet, the last clean-up not long ago.
 NEW_ACCOUNT = {"MOCK_AWS_FAIL_GETROLE": "1", "MOCK_AWS_NO_SECRET": "1", "MOCK_AWS_NO_BUCKET": "1",
-               "MOCK_AWS_NO_STACK": "1"}
+               "MOCK_AWS_NO_STACK": "1", "MOCK_AWS_NAME_TAKEN": "2"}
 
 
 @pytest.fixture(scope="module")
@@ -235,6 +235,12 @@ def test_code_bucket_is_created_private_and_encrypted(deploy_run):
         assert setting in joined, "missing %s" % setting
     assert find(calls, "s3api", "put-bucket-encryption")[0] >= 0
     assert find(calls, "s3api", "put-bucket-tagging")[0] >= 0
+
+
+def test_a_bucket_name_that_is_not_free_yet_is_waited_for(deploy_run):
+    completed, calls = deploy_run
+    assert completed.returncode == 0, completed.stdout[-3000:] + completed.stderr[-3000:]
+    assert [call[:2] for call in calls].count(["s3api", "create-bucket"]) == 3
 
 
 def test_region_outside_the_allowed_set_is_refused(tmp_path):
