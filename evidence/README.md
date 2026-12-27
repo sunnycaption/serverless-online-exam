@@ -74,7 +74,8 @@ the report.
   holds the deployment of the fix, commit 6b8f403, on 24 December from AWS CloudShell, and
   the crash test repeated with it: the alarm fired after 55 s and SNS took the message. The
   commit changes only the alarms and the lab script, so the load tests still describe the
-  system.
+  system. `06-alarm-email.png` is the e-mail of that alarm, opened on 28 December: OK to
+  ALARM at 02:25:14 UTC, the second `05-alarm-history.txt` names. Gmail shows Vietnam time.
 - `after/06-expired-token.txt`, `19-billing.txt`, `21-time-per-route.txt`,
   `22-slow-grading.txt`, `24-5xx-before-the-load-tests.txt` and
   `alarm-fix/05-alarm-history.txt` were written later on 24 December, so their headers name

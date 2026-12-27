@@ -164,7 +164,7 @@ docker compose run --rm validate
 | SQS grading | `src/grading/handler.py`, dead-letter queue, idempotent, partial batch failure | 9,525 papers in the last load tests, none in the dead-letter queue: `evidence/week3/after/12-cloudwatch.txt` |
 | CSV score report on S3 | `src/reports/handler.py` | `evidence/week3/after/05-integration-tests.txt` |
 | Load test beyond 200 users, measure throttling | `load-tests/` | `evidence/week3/after/`, `docs/load-test-plan.md` section 7 |
-| CloudWatch alarms on throttles and errors with SNS | 12 alarms in the template | `evidence/week3/after/17-alarms.txt`, e-mail in `evidence/week3/screenshots/` |
+| CloudWatch alarms on throttles and errors with SNS | 12 alarms in the template | `evidence/week3/after/17-alarms.txt`, e-mail in `evidence/week3/after/alarm-fix/06-alarm-email.png` |
 | Hardened JWT and input validation on every endpoint | `docs/security.md` | `evidence/week3/after/05-integration-tests.txt`, `06-expired-token.txt` |
 | Cost of the load test and at larger scale | `scripts/measured_cost.py`, `docs/cost-estimation.md` | `evidence/week3/after/14-measured-cost.txt`, `evidence/week3/after/19-billing.txt` |
 | Docker environment | `Dockerfile`, `docker-compose.yml` | `evidence/week1/docker-verification.txt` |
