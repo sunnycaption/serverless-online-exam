@@ -6,7 +6,7 @@
 #   export ALERT_EMAIL=you@example.com   # receives a confirmation link, later the alarms
 #   bash scripts/run-week4.sh part1      # about 10 minutes, asks for the stack name
 #   bash scripts/run-week4.sh part2      # about 13 minutes, after confirming the address
-#   bash scripts/run-week4.sh finish     # about 3 minutes, asks for the stack name
+#   bash scripts/run-week4.sh finish     # about 5 minutes, asks for the stack name
 #   bash scripts/run-week4.sh billing    # a day later, when AWS has completed the bill
 #
 # A part ends at the first step that fails and can be started again; single steps work
@@ -81,7 +81,19 @@ whole_day() {
   python3 load-tests/fetch_cloudwatch.py --window-of "${file}" --period 3600 --output "${file}"
 }
 step_billing() { run 19-billing billing && run 19-usage-of-2026-12-23 whole_day; }
-step_final() { run 21-final-cleanup bash infra/cleanup.sh --all; }
+# Cost: the dashboard is $3.00 of the $4.25 a month. The alarms have to stay without it.
+dashboard_off() {
+  local left alarms
+  DASHBOARD=off bash infra/deploy.sh || return
+  left="$(aws cloudwatch list-dashboards --dashboard-name-prefix "${STACK}" --region "${REGION}" \
+    --query 'DashboardEntries[].DashboardName' --output text)" || return
+  alarms="$(aws cloudwatch describe-alarms --alarm-name-prefix "${STACK}-" --region "${REGION}" \
+    --query 'length(MetricAlarms)' --output text)" || return
+  echo "Dashboards left: ${left:-none}. Alarms left: ${alarms}."
+  [[ -z "${left}" && "${alarms}" == 12 ]]
+}
+step_dashboard() { run 21-dashboard-off dashboard_off; }
+step_final() { run 22-final-cleanup bash infra/cleanup.sh --all; }
 
 preflight
 # locust first: it cannot be imported any more once another package has loaded ssl.
@@ -90,7 +102,7 @@ preflight
 case "${1:-}" in
   part1) steps=(labrole cleanup deploy verify unit tests sample) ;;
   part2) steps=(seed warm crash results billing sample) ;;
-  finish) steps=(final) ;;
+  finish) steps=(dashboard final) ;;
   *) steps=("$@") ;;
 esac
 [[ ${#steps[@]} -gt 0 ]] || die "say part1, part2, finish or the names of single steps"

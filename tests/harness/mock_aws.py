@@ -74,6 +74,13 @@ def stack_exists():
     return exists("MOCK_AWS_NO_STACK", ["cloudformation", "deploy"], ["cloudformation", "delete-stack"])
 
 
+def dashboard_exists():
+    """The last deployment decides; the stack that is there from the start has one."""
+    with open(LOG, encoding="utf-8") as handle:
+        deployed = [call for call in map(json.loads, handle) if call[:2] == ["cloudformation", "deploy"]]
+    return stack_exists() and not (deployed and "DashboardEnabled=off" in deployed[-1])
+
+
 def bucket_exists(name):
     made = ["cloudformation", "deploy"] if name == BUCKETS[0] else ["s3api", "create-bucket", "--bucket", name]
     return exists("MOCK_AWS_NO_BUCKET", made, ["s3api", "delete-bucket", "--bucket", name])
@@ -130,7 +137,8 @@ def main():
         return 254
     if tuple(argv[:2]) in QUESTIONS:
         stays = " ".join(argv[:2]) == os.environ.get("MOCK_AWS_STAYS")
-        out(QUESTIONS[tuple(argv[:2])] if stays or stack_exists() else "")
+        there = dashboard_exists() if argv[1] == "list-dashboards" else stack_exists()
+        out(QUESTIONS[tuple(argv[:2])] if stays or there else "")
         return 0
 
     # --- sts -------------------------------------------------------------
@@ -394,6 +402,9 @@ def main():
         return 0
 
     if argv[:2] == ["cloudwatch", "describe-alarms"]:
+        if "length(MetricAlarms)" in argv:
+            out("12")
+            return 0
         if "MetricAlarms[].AlarmName" in argv:
             out(STACK + "-lambda-errors" if stack_exists() else "")
             return 0

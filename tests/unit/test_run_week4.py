@@ -40,3 +40,14 @@ def test_a_step_that_fails_is_the_last_one(tmp_path):
     assert "Confirmation did not match" in done.stdout
     assert changes[-1] == "apigateway delete-rest-api"
     assert (tmp_path / "out.tgz").exists(), "the transcripts so far are needed most now"
+
+
+def test_the_finish_does_without_the_dashboard_before_it_deletes_everything(tmp_path):
+    out = tmp_path / "out"
+    done, calls = mock_aws.run_script("../scripts/run-week4.sh", tmp_path, "finish",
+                                      typed=mock_aws.STACK + "\n", OUT=out.as_posix(), LOAD_PYTHON="true")
+    assert done.returncode == 0, done.stdout[-2000:] + done.stderr[-2000:]
+    order = [" ".join(call[:2]) for call in calls]
+    assert order.index("cloudformation deploy") < order.index("cloudformation delete-stack")
+    assert "Dashboards left: none. Alarms left: 12." in (out / "21-dashboard-off.txt").read_text()
+    assert "Nothing of %s is left." % mock_aws.STACK in (out / "22-final-cleanup.txt").read_text()
