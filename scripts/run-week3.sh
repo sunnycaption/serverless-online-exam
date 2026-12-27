@@ -224,10 +224,12 @@ billing() {
   aws ce get-cost-and-usage --time-period "Start=2026-12-17,End=${until}" --granularity DAILY \
     --metrics UnblendedCost --filter "${usage}" \
     --query 'ResultsByTime[].[TimePeriod.Start,Total.UnblendedCost.Amount]' --output text
-  echo "--- 2026-12-23 by service"
+  echo "--- 2026-12-23: service, usage, USD, quantity"
   aws ce get-cost-and-usage --time-period Start=2026-12-23,End=2026-12-24 --granularity DAILY \
-    --metrics UnblendedCost --filter "${usage}" --group-by Type=DIMENSION,Key=SERVICE \
-    --query 'ResultsByTime[].Groups[].[Keys[0],Metrics.UnblendedCost.Amount]' --output text
+    --metrics UnblendedCost UsageQuantity --filter "${usage}" \
+    --group-by Type=DIMENSION,Key=SERVICE Type=DIMENSION,Key=USAGE_TYPE \
+    --query 'ResultsByTime[].Groups[].[Keys[0],Keys[1],Metrics.UnblendedCost.Amount,Metrics.UsageQuantity.Amount]' \
+    --output text
 }
 step_billing() { run 19-billing billing; }
 step_wrapup() {

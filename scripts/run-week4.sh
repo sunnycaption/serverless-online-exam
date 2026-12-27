@@ -7,6 +7,7 @@
 #   bash scripts/run-week4.sh part1      # about 10 minutes, asks for the stack name
 #   bash scripts/run-week4.sh part2      # about 13 minutes, after confirming the address
 #   bash scripts/run-week4.sh finish     # about 3 minutes, asks for the stack name
+#   bash scripts/run-week4.sh billing    # a day later, when AWS has completed the bill
 #
 # A part ends at the first step that fails and can be started again; single steps work
 # too: bash scripts/run-week4.sh verify unit
@@ -72,6 +73,14 @@ step_results() {
     && run 17-alarms alarms \
     && run 18-queues queues
 }
+# The three sets of load tests of 23 December were calculated at $0.72, but the bill covers
+# the whole day. To explain the difference it takes what CloudWatch counted on that day.
+whole_day() {
+  local file="${OUT}/19-usage-of-2026-12-23.json"
+  echo '{"window": {"start": "2026-12-23T00:00:00+00:00", "end": "2026-12-24T00:00:00+00:00"}}' > "${file}"
+  python3 load-tests/fetch_cloudwatch.py --window-of "${file}" --period 3600 --output "${file}"
+}
+step_billing() { run 19-billing billing && run 19-usage-of-2026-12-23 whole_day; }
 step_final() { run 21-final-cleanup bash infra/cleanup.sh --all; }
 
 preflight
