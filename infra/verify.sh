@@ -75,7 +75,7 @@ for table in users exams questions submissions; do
     billing="$(aws dynamodb describe-table --table-name "${name}" --region "${REGION}" \
       --query 'Table.BillingModeSummary.BillingMode' --output text)"
     indexes="$(aws dynamodb describe-table --table-name "${name}" --region "${REGION}" \
-      --query 'length(GlobalSecondaryIndexes||`[]`)' --output text 2>/dev/null || echo 0)"
+      --query 'length(Table.GlobalSecondaryIndexes||`[]`)' --output text 2>/dev/null || echo 0)"
     ok "${name}: ACTIVE, ${billing}, ${indexes} GSI"
   else
     bad "${name}: ${state:-MISSING}"

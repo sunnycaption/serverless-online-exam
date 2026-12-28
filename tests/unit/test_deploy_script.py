@@ -258,3 +258,15 @@ def test_deploy_prints_the_evidence_fields(deploy_run):
     completed, _ = deploy_run
     for field in ("Account:", "Region:", "Time:"):
         assert field in completed.stdout, "deploy.sh does not print %s" % field
+
+
+def test_verify_counts_the_indexes_of_every_table(tmp_path):
+    """Its query left out "Table.", so every run on AWS until 28 December printed 0 GSI."""
+    offline = tmp_path / "offline"
+    offline.mkdir()
+    (offline / "curl").write_text("#!/bin/sh\n")
+    (offline / "curl").chmod(0o755)
+    completed, _ = mock_aws.run_script(
+        "verify.sh", tmp_path, PATH=os.pathsep.join([str(offline), os.environ["PATH"]]))
+    assert "-exams: ACTIVE, PAY_PER_REQUEST, 1 GSI" in completed.stdout
+    assert "-submissions: ACTIVE, PAY_PER_REQUEST, 2 GSI" in completed.stdout

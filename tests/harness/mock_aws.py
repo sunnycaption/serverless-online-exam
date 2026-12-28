@@ -334,7 +334,7 @@ def main():
             elif "BillingMode" in query:
                 out("PAY_PER_REQUEST")
             elif "GlobalSecondaryIndexes" in query:
-                out(str(len(indexes)))
+                out(str(len(indexes)) if "Table.GlobalSecondaryIndexes" in query else "0")
             else:
                 out("None")
         else:
