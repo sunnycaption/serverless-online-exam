@@ -69,11 +69,15 @@ def test_the_demo_shows_every_result_and_needs_only_enter(tmp_path):
     out = tmp_path / "out"
     out.mkdir()
     pages = {"03-unit-tests": "7 passed in 1s", "05-integration-tests": "8 passed in 2s",
-             "13-analysis": "the load test", "19-billing": "the bill"}
+             "13-analysis": "the load test", "19-billing": "2026-12-23\t1.02"}
     for name, text in pages.items():
         (out / (name + ".txt")).write_text(text + "\n")
+    with open(out / "19-billing.txt", "a") as bill:
+        bill.write("Amazon API Gateway\tRequest\t0.374\t106884\nAWS Lambda\tRequest\t0\t101106\n")
     done, _ = mock_aws.run_script("../scripts/run-week4.sh", tmp_path, "demo", typed="\n" * 3,
                                   OUT=out.as_posix(), LOAD_PYTHON="true")
     assert done.returncode == 0, done.stderr[-2000:]
     shown = [done.stdout.index(text) for text in pages.values()]
     assert shown == sorted(shown)
+    assert "Amazon API Gateway" in done.stdout
+    assert "AWS Lambda" not in done.stdout, "what cost nothing pushes the daily totals off the screen"

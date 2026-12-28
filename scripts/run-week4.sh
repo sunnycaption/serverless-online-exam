@@ -110,7 +110,8 @@ step_demo() {
   next_page
   head -n 40 "${OUT}/13-analysis.txt"
   next_page
-  cat "${OUT}/19-billing.txt"
+  # Only what cost something, so that the total of every day stays on the screen.
+  awk -F'\t' 'NF < 4 || $3 >= 0.001' "${OUT}/19-billing.txt"
 }
 
 # CloudShell forgets installed packages when it closes, and preflight needs some of them.
