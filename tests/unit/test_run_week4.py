@@ -38,6 +38,7 @@ def test_a_step_that_fails_is_the_last_one(tmp_path):
     done, changes = part1(tmp_path)
     assert done.returncode == 1
     assert "Confirmation did not match" in done.stdout
+    assert "null byte" not in done.stdout
     assert changes[-1] == "apigateway delete-rest-api"
     assert (tmp_path / "out.tgz").exists(), "the transcripts so far are needed most now"
 
@@ -51,3 +52,28 @@ def test_the_finish_does_without_the_dashboard_before_it_deletes_everything(tmp_
     assert order.index("cloudformation deploy") < order.index("cloudformation delete-stack")
     assert "Dashboards left: none. Alarms left: 12." in (out / "21-dashboard-off.txt").read_text()
     assert "Nothing of %s is left." % mock_aws.STACK in (out / "22-final-cleanup.txt").read_text()
+
+
+def test_missing_packages_are_installed(tmp_path):
+    """CloudShell forgets them whenever it closes."""
+    python, log = tmp_path / "python", tmp_path / "python.log"
+    python.write_text('#!/bin/sh\necho "$@" >> "%s"\n[ "$1" = -m ]\n' % log.as_posix())
+    python.chmod(0o755)
+    done, _ = mock_aws.run_script("../scripts/run-week4.sh", tmp_path, "labrole",
+                                  OUT=(tmp_path / "out").as_posix(), LOAD_PYTHON=python.as_posix())
+    assert done.returncode == 0, done.stderr[-2000:]
+    assert "-m pip install" in log.read_text()
+
+
+def test_the_demo_shows_every_result_and_needs_only_enter(tmp_path):
+    out = tmp_path / "out"
+    out.mkdir()
+    pages = {"03-unit-tests": "7 passed in 1s", "05-integration-tests": "8 passed in 2s",
+             "13-analysis": "the load test", "19-billing": "the bill"}
+    for name, text in pages.items():
+        (out / (name + ".txt")).write_text(text + "\n")
+    done, _ = mock_aws.run_script("../scripts/run-week4.sh", tmp_path, "demo", typed="\n" * 3,
+                                  OUT=out.as_posix(), LOAD_PYTHON="true")
+    assert done.returncode == 0, done.stderr[-2000:]
+    shown = [done.stdout.index(text) for text in pages.values()]
+    assert shown == sorted(shown)

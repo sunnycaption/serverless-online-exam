@@ -2,12 +2,14 @@
 # Week 4: delete everything, build it again from this repository, test it, measure 200
 # users once more, and after the demo leave nothing behind. For the lab's CloudShell:
 #
-#   python3 -m pip install boto3 locust pytest requests pyyaml pyjwt
 #   export ALERT_EMAIL=you@example.com   # receives a confirmation link, later the alarms
 #   bash scripts/run-week4.sh part1      # about 10 minutes, asks for the stack name
 #   bash scripts/run-week4.sh part2      # about 13 minutes, after confirming the address
+#   bash scripts/run-week4.sh demo       # the results page by page, for the video
 #   bash scripts/run-week4.sh finish     # about 5 minutes, asks for the stack name
 #   bash scripts/run-week4.sh billing    # a day later, when AWS has completed the bill
+#
+# The stack name can come with the command: ... part1 <<< serverless-online-exam-dev
 #
 # A part ends at the first step that fails and can be started again; single steps work
 # too: bash scripts/run-week4.sh verify unit
@@ -46,7 +48,8 @@ labrole() {
     && aws apigateway put-method-response "${get[@]}" --status-code 200 >/dev/null \
     && aws apigateway put-integration-response "${get[@]}" --status-code 200 \
       --selection-pattern 200 >/dev/null \
-    && aws apigateway test-invoke-method "${get[@]}" --query '[status, log]' --output text)"
+    && aws apigateway test-invoke-method "${get[@]}" --query '[status, log]' --output text \
+    | tr -d '\0')"
   aws apigateway delete-rest-api --rest-api-id "${api}" --region "${REGION}"
   # Only this much of the log: it also quotes the session token of the role.
   echo "A trial API read s3://${bucket}/${key} with this role: HTTP ${reply%%[!0-9]*}"
@@ -95,10 +98,28 @@ dashboard_off() {
 step_dashboard() { run 21-dashboard-off dashboard_off; }
 step_final() { run 22-final-cleanup bash infra/cleanup.sh --all; }
 
-preflight
+step_demo() {
+  next_page() { read -r -p "Enter shows the next page. "; printf '\033[H\033[2J'; }
+  export API_BASE_URL ADMIN_REGISTRATION_CODE
+  API_BASE_URL="$(api_url)"; ADMIN_REGISTRATION_CODE="$(admin_code)"
+  "${PY}" -m pytest tests/integration -v \
+    -k "unauthenticated or tampered or invalid_input or create_an_exam or self_assigned" || return
+  next_page
+  echo "Unit tests, then integration tests against the live API:"
+  grep -h ' passed' "${OUT}/03-unit-tests.txt" "${OUT}/05-integration-tests.txt"
+  next_page
+  head -n 40 "${OUT}/13-analysis.txt"
+  next_page
+  cat "${OUT}/19-billing.txt"
+}
+
+# CloudShell forgets installed packages when it closes, and preflight needs some of them.
 # locust first: it cannot be imported any more once another package has loaded ssl.
-"${PY}" -c 'import locust, boto3, jwt, pytest, requests, yaml' \
-  || die "first run: ${PY} -m pip install boto3 locust pytest requests pyyaml pyjwt"
+"${PY}" -c 'import locust, boto3, jwt, pytest, requests, yaml' 2>/dev/null \
+  || { echo "Installing the Python packages ..."
+       "${PY}" -m pip install -q boto3 locust pytest requests pyyaml pyjwt; } \
+  || die "pip could not install the packages"
+preflight
 case "${1:-}" in
   part1) steps=(labrole cleanup deploy verify unit tests sample) ;;
   part2) steps=(seed warm crash results billing sample) ;;

@@ -307,7 +307,7 @@ def main():
         return 0
 
     if argv[:2] == ["apigateway", "test-invoke-method"]:
-        out(os.environ.get("MOCK_AWS_THROUGH_ROLE", "200"))
+        out(os.environ.get("MOCK_AWS_THROUGH_ROLE", "200") + "\tPK\0")  # the log quotes the zip
         return 0
 
     if argv[0] == "apigateway" and argv[1].startswith(("put-", "delete-")):
