@@ -1,8 +1,8 @@
 # Evidence
 
-Every transcript of weeks 2 and 3 starts with the Account ID, region, UTC time and
-commit hash. The resources live in a Learner Lab account and only exist
-while a lab session runs, so the raw data is kept here.
+Every transcript of weeks 2 to 4 starts with the Account ID, region, UTC time and
+commit hash. The system ran in a Learner Lab account and was deleted on 2026-12-28
+(`week4/22-final-cleanup.txt`), so the raw data is kept here.
 
 ## Re-check the numbers without AWS
 
@@ -21,7 +21,8 @@ python -m pytest tests/unit -q                             # unit tests
 `*_stats.csv` is Locust's own summary, seen from the client. `*-cloudwatch.json` holds
 what AWS counted in the same window. The two are independent, which is what makes the
 comparison worth something. The first two commands take any folder with these files:
-`evidence/week3/load`, `after/run2` and `after` are the three sets of week 3.
+`evidence/week3/load`, `after/run2` and `after` are the three sets of week 3, and
+`evidence/week4` is the run of week 4.
 
 ## Week 1 (`week1/`, offline)
 
@@ -98,3 +99,37 @@ the report.
   verify.sh printed [FAIL] but counted 0 failures. A test account's token is redacted in the traceback.
 - `discarded/`: earlier attempts (rejected route path, stage limit not applied, and a
   sweep stopped because its students would have run out of attempts).
+
+## Week 4 (`week4/`, Learner Lab, 2026-12-28)
+
+The system of 24 December was deleted, built again from nothing, tested and deleted for good,
+all from AWS CloudShell. One file per step of `scripts/run-week4.sh`. The files `00` to `18` and
+`20` are from 12:10 to 12:33 UTC, commit 87f32ab. The files `19`, `21` and `22` were written
+later that day on commit 9c0d65e, which changes only the lab script.
+
+- `00-labrole.txt`: LabRole trusts API Gateway, which needs it to read the exam page from S3. A
+  small API made for this check, and deleted right after it, read a file of the code bucket.
+- `00-cleanup.txt`: 41 resources deleted, then twelve kinds of resources listed: none left.
+- `01-deploy.txt`, `02-verify.txt`: the new system with new keys, 43 of 43 checks passed.
+- `03-unit-tests.txt`, `03-mutation-test.txt`, `05-integration-tests.txt`: all unit tests, the 8
+  deliberate errors, and 18 tests against the API on AWS.
+- `07-seed-users.txt`, `09-load-200-warm.txt`, `u200-warm-*`, `12` to `14`: the load test with 200
+  users, what CloudWatch counted in the same window, and what it cost.
+- `04-crashed-function.txt`, `17-alarms.txt`: a function broken on purpose at 12:30:11 UTC, the
+  alarm `lambda-errors` 97 s later, and the history of all alarms of the day.
+- `18-queues.txt`: nothing left in the grading queue or in the dead-letter queue.
+- `19-billing.txt`, `19-usage-of-2026-12-23.*`: Cost Explorer at 13:07 UTC with the complete bill
+  of 23 December, and what CloudWatch counted on that day.
+- `20-sample-exam.txt`: the exam with ten questions that `screenshots/01` and `02` show.
+- `21-dashboard-off.txt`: deployed again with `DASHBOARD=off`: no dashboard, still 12 alarms.
+- `22-final-cleanup.txt`: everything deleted. Nothing is left at 14:24:28 UTC.
+- `23-one-paper-alone.txt`: the log lines of one paper that was handed in while nobody else
+  handed in, copied from the CloudWatch logs of the two functions, so it has no header. The
+  student saw the mark after 28 s (`docs/load-test-plan.md` section 7).
+- `screenshots/`: two students with the same exam in different orders, a result, the dashboard
+  with the load test, and the terminal after the final clean-up.
+
+**`0 GSI` in the transcripts of `verify.sh` is wrong.** Its query left out `Table.`, so it printed
+0 for every table on AWS until 28 December. The three indexes were there: the exam page reads
+the list of open exams from one, and starting an exam and the CSV export in
+`05-integration-tests.txt` read the other two. The script is corrected since commit f6f9715.

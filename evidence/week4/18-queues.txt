@@ -1,0 +1,11 @@
+========================================================================
+ 18-queues
+ Account ID : 471211072836
+ Region     : us-east-1
+ Stack      : serverless-online-exam-dev
+ UTC time   : 2026-12-28 12:32:02Z
+ Commit     : 87f32ab
+========================================================================
+GradingQueueUrl (waiting, in flight): 0	0
+GradingDlqUrl (waiting, in flight): 0	0
+exit status: 0

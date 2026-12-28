@@ -1,0 +1,36 @@
+One paper handed in on the exam page while nobody else handed in, 2026-12-28, times in UTC.
+13:04:10.920 submissions START RequestId: 14c7f2b8-65e9-4a24-8a5d-030574a94b00 Version: $LATEST
+13:04:10.989 submissions {"level": "INFO", "msg": "attempt submitted", "logger": "submissions", "ts": 1798463050989, "submissionId": "sub_5a3850a59da1710d8c31b61900b49167", "userId": "u_46929278563743ae9006c9f38b988517", "examId": "ex_f5e8e06002eb44bbb67d0f2a605c05c1", "answered": 9, "ignored": 0, "late": false}
+13:04:10.989 submissions {"level": "INFO", "msg": "request ok", "logger": "common.router", "ts": 1798463050989, "route": "POST /exams/{examId}/submit", "status": 202, "requestId": "14c7f2b8-65e9-4a24-8a5d-030574a94b00", "ms": 68.11}
+13:04:10.991 submissions END RequestId: 14c7f2b8-65e9-4a24-8a5d-030574a94b00
+13:04:10.991 submissions REPORT RequestId: 14c7f2b8-65e9-4a24-8a5d-030574a94b00	Duration: 70.37 ms	Billed Duration: 71 ms	Memory Size: 1024 MB	Max Memory Used: 97 MB
+13:04:11.268 submissions START RequestId: 9aecbe0b-5db6-4b14-a9d2-93505bf356c3 Version: $LATEST
+13:04:11.277 submissions {"level": "INFO", "msg": "request ok", "logger": "common.router", "ts": 1798463051276, "route": "GET /results/{submissionId}", "status": 200, "requestId": "9aecbe0b-5db6-4b14-a9d2-93505bf356c3", "ms": 8.27}
+13:04:11.278 submissions END RequestId: 9aecbe0b-5db6-4b14-a9d2-93505bf356c3
+13:04:11.278 submissions REPORT RequestId: 9aecbe0b-5db6-4b14-a9d2-93505bf356c3	Duration: 10.13 ms	Billed Duration: 11 ms	Memory Size: 1024 MB	Max Memory Used: 97 MB
+13:04:13.564 submissions START RequestId: f1f5a09e-7cdf-4472-bdd5-ec4befcfde1d Version: $LATEST
+13:04:13.573 submissions {"level": "INFO", "msg": "request ok", "logger": "common.router", "ts": 1798463053573, "route": "GET /results/{submissionId}", "status": 200, "requestId": "f1f5a09e-7cdf-4472-bdd5-ec4befcfde1d", "ms": 8.19}
+13:04:13.574 submissions END RequestId: f1f5a09e-7cdf-4472-bdd5-ec4befcfde1d
+13:04:13.574 submissions REPORT RequestId: f1f5a09e-7cdf-4472-bdd5-ec4befcfde1d	Duration: 10.03 ms	Billed Duration: 11 ms	Memory Size: 1024 MB	Max Memory Used: 97 MB
+13:04:16.850 submissions START RequestId: 6c1124e5-8818-40b7-95a8-819cf71eaf93 Version: $LATEST
+13:04:16.859 submissions {"level": "INFO", "msg": "request ok", "logger": "common.router", "ts": 1798463056859, "route": "GET /results/{submissionId}", "status": 200, "requestId": "6c1124e5-8818-40b7-95a8-819cf71eaf93", "ms": 8.42}
+13:04:16.861 submissions END RequestId: 6c1124e5-8818-40b7-95a8-819cf71eaf93
+13:04:16.861 submissions REPORT RequestId: 6c1124e5-8818-40b7-95a8-819cf71eaf93	Duration: 10.24 ms	Billed Duration: 11 ms	Memory Size: 1024 MB	Max Memory Used: 97 MB
+13:04:21.656 submissions START RequestId: e3d7d4c1-7510-4ce6-93d0-e48ea1e7aab0 Version: $LATEST
+13:04:21.665 submissions {"level": "INFO", "msg": "request ok", "logger": "common.router", "ts": 1798463061665, "route": "GET /results/{submissionId}", "status": 200, "requestId": "e3d7d4c1-7510-4ce6-93d0-e48ea1e7aab0", "ms": 7.91}
+13:04:21.673 submissions END RequestId: e3d7d4c1-7510-4ce6-93d0-e48ea1e7aab0
+13:04:21.673 submissions REPORT RequestId: e3d7d4c1-7510-4ce6-93d0-e48ea1e7aab0	Duration: 15.38 ms	Billed Duration: 16 ms	Memory Size: 1024 MB	Max Memory Used: 97 MB
+13:04:28.739 submissions START RequestId: 18050988-a3c0-4880-be2f-716c0fe0ff47 Version: $LATEST
+13:04:28.747 submissions {"level": "INFO", "msg": "request ok", "logger": "common.router", "ts": 1798463068747, "route": "GET /results/{submissionId}", "status": 200, "requestId": "18050988-a3c0-4880-be2f-716c0fe0ff47", "ms": 7.98}
+13:04:28.749 submissions END RequestId: 18050988-a3c0-4880-be2f-716c0fe0ff47
+13:04:28.749 submissions REPORT RequestId: 18050988-a3c0-4880-be2f-716c0fe0ff47	Duration: 9.76 ms	Billed Duration: 10 ms	Memory Size: 1024 MB	Max Memory Used: 97 MB
+13:04:39.030 submissions START RequestId: 4fb9bc56-3bae-43ae-8611-89c769e417ad Version: $LATEST
+13:04:39.045 submissions {"level": "INFO", "msg": "request ok", "logger": "common.router", "ts": 1798463079045, "route": "GET /results/{submissionId}", "status": 200, "requestId": "4fb9bc56-3bae-43ae-8611-89c769e417ad", "ms": 13.87}
+13:04:39.052 submissions END RequestId: 4fb9bc56-3bae-43ae-8611-89c769e417ad
+13:04:39.052 submissions REPORT RequestId: 4fb9bc56-3bae-43ae-8611-89c769e417ad	Duration: 21.12 ms	Billed Duration: 22 ms	Memory Size: 1024 MB	Max Memory Used: 97 MB
+13:04:31.148 grading INIT_START Runtime Version: python:3.12.mainlinev2.v88	Runtime Version ARN: arn:aws:lambda:us-east-1::runtime:c559a5e0257dabe85f1b7074e33b24bd98079da6b7f49a199748340fcba88509
+13:04:31.567 grading START RequestId: 6b56fac5-7bfb-5fee-865c-99691b735685 Version: $LATEST
+13:04:31.689 grading {"level": "INFO", "msg": "submission graded", "logger": "grading", "ts": 1798463071689, "submissionId": "sub_5a3850a59da1710d8c31b61900b49167", "examId": "ex_f5e8e06002eb44bbb67d0f2a605c05c1", "score": 20.0, "correct": 2, "questions": 10}
+13:04:31.689 grading {"level": "INFO", "msg": "grading batch finished", "logger": "grading", "ts": 1798463071689, "received": 1, "ms": 121.91, "graded": 1, "already_graded": 0, "permanent": 0, "transient": 0}
+13:04:31.692 grading END RequestId: 6b56fac5-7bfb-5fee-865c-99691b735685
+13:04:31.692 grading REPORT RequestId: 6b56fac5-7bfb-5fee-865c-99691b735685	Duration: 124.15 ms	Billed Duration: 541 ms	Memory Size: 1024 MB	Max Memory Used: 91 MB	Init Duration: 416.19 ms

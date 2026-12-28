@@ -1,0 +1,17 @@
+========================================================================
+ 14-measured-cost
+ Account ID : 471211072836
+ Region     : us-east-1
+ Stack      : serverless-online-exam-dev
+ UTC time   : 2026-12-28 12:32:00Z
+ Commit     : 87f32ab
+========================================================================
+users      papers   API Gateway  Lambda       DynamoDB     SQS          total      per paper
+200 warm   1016     $0.01168     $0.00234     $0.01150     $0.00049     $0.0260    $0.000026
+all        1016     total $0.0260, $0.000026 per paper
+
+At that cost per paper (request charges only; 12 alarms and the dashboard add $4.20 a month):
+     1000 papers  $0.03
+    10000 papers  $0.26
+   100000 papers  $2.56
+exit status: 0

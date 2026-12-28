@@ -1,0 +1,11 @@
+========================================================================
+ 20-sample-exam
+ Account ID : 471211072836
+ Region     : us-east-1
+ Stack      : serverless-online-exam-dev
+ UTC time   : 2026-12-28 12:32:20Z
+ Commit     : 87f32ab
+========================================================================
+Open to students: ex_f5e8e06002eb44bbb67d0f2a605c05c1, 10 questions, Điện toán đám mây, giữa kỳ
+Closed 3 other exam(s)
+exit status: 0

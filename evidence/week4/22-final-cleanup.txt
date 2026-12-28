@@ -1,0 +1,91 @@
+========================================================================
+ 22-final-cleanup
+ Account ID : 471211072836
+ Region     : us-east-1
+ Stack      : serverless-online-exam-dev
+ UTC time   : 2026-12-28 14:21:42Z
+ Commit     : 9c0d65e
+========================================================================
+About to delete:
+  stack        serverless-online-exam-dev
+  region       us-east-1
+  account      471211072836
+
+This removes the DynamoDB tables and every row in them, the queues, the
+Lambda functions, the API and the alarms.
+
+And for good, because of --all:
+  s3://serverless-online-exam-dev-reports-471211072836   every exported result
+  s3://serverless-online-exam-code-471211072836-us-east-1   function code and the exam page, of all stages
+  SSM parameters /serverless-online-exam/dev/jwt-secret and admin-code
+
+--------------------------------------------------------------------
+|                        ListStackResources                        |
++----------------------------------+-------------------------------+
+|  AWS::SNS::Subscription          |  AlertsEmailSubscription      |
+|  AWS::SNS::Topic                 |  AlertsTopic                  |
+|  AWS::CloudWatch::Alarm          |  Api4xxAlarm                  |
+|  AWS::CloudWatch::Alarm          |  Api5xxAlarm                  |
+|  AWS::ApiGateway::Deployment     |  ApiDeployment                |
+|  AWS::CloudWatch::Alarm          |  ApiLatencyAlarm              |
+|  AWS::ApiGateway::Stage          |  ApiStage                     |
+|  AWS::CloudWatch::Alarm          |  AuthErrorAlarm               |
+|  AWS::Lambda::Function           |  AuthFunction                 |
+|  AWS::Lambda::Permission         |  AuthInvokePermission         |
+|  AWS::Logs::LogGroup             |  AuthLogGroup                 |
+|  AWS::CloudWatch::Alarm          |  AuthThrottleAlarm            |
+|  AWS::CloudWatch::Alarm          |  DeadLetterQueueAlarm         |
+|  AWS::Lambda::Function           |  ExamsFunction                |
+|  AWS::Lambda::Permission         |  ExamsInvokePermission        |
+|  AWS::Logs::LogGroup             |  ExamsLogGroup                |
+|  AWS::DynamoDB::Table            |  ExamsTable                   |
+|  AWS::CloudWatch::Alarm          |  GradingBacklogAlarm          |
+|  AWS::SQS::Queue                 |  GradingDlq                   |
+|  AWS::CloudWatch::Alarm          |  GradingErrorAlarm            |
+|  AWS::Lambda::EventSourceMapping |  GradingEventSourceMapping    |
+|  AWS::Lambda::Function           |  GradingFunction              |
+|  AWS::Logs::LogGroup             |  GradingLogGroup              |
+|  AWS::SQS::Queue                 |  GradingQueue                 |
+|  AWS::CloudWatch::Alarm          |  GradingThrottleAlarm         |
+|  AWS::CloudWatch::Alarm          |  LambdaErrorsAlarm            |
+|  AWS::DynamoDB::Table            |  QuestionsTable               |
+|  AWS::S3::Bucket                 |  ReportsBucket                |
+|  AWS::S3::BucketPolicy           |  ReportsBucketPolicy          |
+|  AWS::Lambda::Function           |  ReportsFunction              |
+|  AWS::Lambda::Permission         |  ReportsInvokePermission      |
+|  AWS::Logs::LogGroup             |  ReportsLogGroup              |
+|  AWS::ApiGateway::RestApi        |  RestApi                      |
+|  AWS::Lambda::Function           |  SubmissionsFunction          |
+|  AWS::Lambda::Permission         |  SubmissionsInvokePermission  |
+|  AWS::CloudWatch::Alarm          |  SubmissionsLatencyAlarm      |
+|  AWS::Logs::LogGroup             |  SubmissionsLogGroup          |
+|  AWS::DynamoDB::Table            |  SubmissionsTable             |
+|  AWS::CloudWatch::Alarm          |  SubmissionsThrottleAlarm     |
+|  AWS::DynamoDB::Table            |  UsersTable                   |
++----------------------------------+-------------------------------+
+Type the stack name to confirm deletion:
+Deleting stack serverless-online-exam-dev ...
+Stack deleted.
+Removing any leftover log groups ...
+Removing the buckets and the keys ...
+  deleted s3://serverless-online-exam-dev-reports-471211072836
+  deleted s3://serverless-online-exam-code-471211072836-us-east-1
+/serverless-online-exam/dev/admin-code	/serverless-online-exam/dev/jwt-secret
+
+What is left in account 471211072836, region us-east-1, at 2026-12-28 14:24:28Z:
+  none   CloudFormation stacks
+  none   DynamoDB tables
+  none   Lambda functions
+  none   Lambda triggers
+  none   API Gateway APIs
+  none   SQS queues
+  none   SNS topics
+  none   CloudWatch alarms
+  none   CloudWatch dashboards
+  none   Log groups
+  none   S3 buckets
+  none   SSM parameters
+Nothing of serverless-online-exam-dev is left.
+
+Record the final cost from Billing -> Cost Explorer in docs/cost-estimation.md.
+exit status: 0

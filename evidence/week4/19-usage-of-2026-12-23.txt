@@ -1,0 +1,43 @@
+========================================================================
+ 19-usage-of-2026-12-23
+ Account ID : 471211072836
+ Region     : us-east-1
+ Stack      : serverless-online-exam-dev
+ UTC time   : 2026-12-28 13:07:56Z
+ Commit     : 9c0d65e
+========================================================================
+==============================================================================
+ CloudWatch, 1440 minutes, region us-east-1
+ Window: 00:00:00 to 00:00:00 UTC
+==============================================================================
+
+ All Lambda functions together (the lab allows 10)
+  peak concurrent executions               15.0
+
+ Submissions function
+  invocations                              89000.0
+  THROTTLES                                2928.0
+  errors                                   0.0
+  peak concurrent executions               10.0
+  mean duration                            41.61 ms
+  p95 duration                             113.49 ms
+
+ API Gateway
+  requests                                 124856.0
+  4XX (includes 429 from the stage throttle) 20157.0
+  5XX (includes a full Lambda)             9213.0
+  p95 latency                              443.18 ms
+
+ Grading
+  worker invocations                       3432.0
+  worker errors                            0.0
+  worker throttles                         52.0
+  messages queued                          26335.0
+  worst queue backlog                      1665.0 s
+  DEAD LETTERS                             0.0
+
+ Server-side throttle rate for the submissions function:
+   2928 throttled of 91928 offered = 3.19%
+
+ Wrote /home/cloudshell-user/tuan4/evidence/week4/19-usage-of-2026-12-23.json
+exit status: 0

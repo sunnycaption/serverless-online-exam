@@ -1,0 +1,35 @@
+========================================================================
+ 17-alarms
+ Account ID : 471211072836
+ Region     : us-east-1
+ Stack      : serverless-online-exam-dev
+ UTC time   : 2026-12-28 12:32:01Z
+ Commit     : 87f32ab
+========================================================================
+--- StateUpdate
+2026-12-28T12:16:12	api-latency	Alarm updated from INSUFFICIENT_DATA to OK
+2026-12-28T12:16:12	auth-errors	Alarm updated from INSUFFICIENT_DATA to OK
+2026-12-28T12:16:23	api-4xx	Alarm updated from INSUFFICIENT_DATA to OK
+2026-12-28T12:16:30	grading-throttled	Alarm updated from INSUFFICIENT_DATA to OK
+2026-12-28T12:16:31	grading-backlog	Alarm updated from INSUFFICIENT_DATA to OK
+2026-12-28T12:16:48	lambda-errors	Alarm updated from INSUFFICIENT_DATA to OK
+2026-12-28T12:16:50	api-5xx	Alarm updated from INSUFFICIENT_DATA to OK
+2026-12-28T12:17:09	dlq-not-empty	Alarm updated from INSUFFICIENT_DATA to OK
+2026-12-28T12:17:25	auth-throttled	Alarm updated from INSUFFICIENT_DATA to OK
+2026-12-28T12:17:27	grading-errors	Alarm updated from INSUFFICIENT_DATA to OK
+2026-12-28T12:17:39	submissions-throttled	Alarm updated from INSUFFICIENT_DATA to OK
+2026-12-28T12:18:29	submissions-slow	Alarm updated from INSUFFICIENT_DATA to OK
+2026-12-28T12:20:39	submissions-throttled	Alarm updated from OK to ALARM
+2026-12-28T12:21:25	auth-throttled	Alarm updated from OK to ALARM
+2026-12-28T12:21:50	api-5xx	Alarm updated from OK to ALARM
+2026-12-28T12:29:39	submissions-throttled	Alarm updated from ALARM to OK
+2026-12-28T12:29:50	api-5xx	Alarm updated from ALARM to OK
+2026-12-28T12:31:48	lambda-errors	Alarm updated from OK to ALARM
+--- Action
+2026-12-28T12:17:39	submissions-throttled	Successfully executed action alerts
+2026-12-28T12:20:39	submissions-throttled	Successfully executed action alerts
+2026-12-28T12:21:25	auth-throttled	Successfully executed action alerts
+2026-12-28T12:21:50	api-5xx	Successfully executed action alerts
+2026-12-28T12:29:39	submissions-throttled	Successfully executed action alerts
+2026-12-28T12:31:48	lambda-errors	Successfully executed action alerts
+exit status: 0

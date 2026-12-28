@@ -1,0 +1,27 @@
+========================================================================
+ 13-analysis
+ Account ID : 471211072836
+ Region     : us-east-1
+ Stack      : serverless-online-exam-dev
+ UTC time   : 2026-12-28 12:32:00Z
+ Commit     : 87f32ab
+========================================================================
+====================================================================================================
+ Load test results from /home/cloudshell-user/tuan4/evidence/week4
+====================================================================================================
+  users      requests   req/s      peak r/s   429s       throttle%  p50ms      p95ms      p99ms      fail%      
+  ------------------------------------------------------------------------------------------------
+  200 warm   3336       11.13      21.7       148        4.44       48         60         95         0.0        
+
+Client against AWS. Every request Lambda refused must show up at the client,
+as a 500 or as a 429 SERVER_BUSY. API Gateway counts it as 5XX in both cases:
+  users           HTTP 500        429, full       429, route      Lambda refused  API 5XX         agree           
+  200 warm        0               148             0               148             148             yes             
+
+Per-endpoint detail:
+
+  200 users (u200-warm-20261228T122300Z)
+    GET /results/{id}                991 req    3.31 r/s  p50    40 ms  p95    49 ms
+    POST /exams/{id}/start          1304 req    4.35 r/s  p50    49 ms  p95    63 ms
+    POST /exams/{id}/submit         1041 req    3.47 r/s  p50    50 ms  p95    63 ms
+exit status: 0

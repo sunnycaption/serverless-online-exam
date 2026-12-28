@@ -1,0 +1,59 @@
+========================================================================
+ 05-integration-tests
+ Account ID : 471211072836
+ Region     : us-east-1
+ Stack      : serverless-online-exam-dev
+ UTC time   : 2026-12-28 12:19:09Z
+ Commit     : 87f32ab
+========================================================================
+============================= test session starts ==============================
+platform linux -- Python 3.13.18, pytest-9.2.0, pluggy-1.7.0 -- /usr/local/python3.13/bin/python3
+cachedir: .pytest_cache
+rootdir: /home/cloudshell-user/tuan4
+plugins: locust-2.48.0
+collecting ... collected 18 items
+
+tests/integration/test_live_api.py::test_unauthenticated_request_is_rejected PASSED [  5%]
+tests/integration/test_live_api.py::test_tampered_token_is_rejected PASSED [ 11%]
+tests/integration/test_live_api.py::test_garbage_token_is_rejected PASSED [ 16%]
+tests/integration/test_live_api.py::test_invalid_input_is_rejected_with_400 PASSED [ 22%]
+tests/integration/test_live_api.py::test_duplicate_registration_conflicts PASSED [ 27%]
+tests/integration/test_live_api.py::test_wrong_password_is_401 PASSED    [ 33%]
+tests/integration/test_live_api.py::test_student_cannot_create_an_exam PASSED [ 38%]
+tests/integration/test_live_api.py::test_security_headers_are_returned PASSED [ 44%]
+tests/integration/test_live_api.py::test_the_exam_page_arrives_unchanged PASSED [ 50%]
+tests/integration/test_live_api.py::test_full_exam_lifecycle PASSED      [ 55%]
+tests/integration/test_live_api.py::test_two_students_get_the_same_exam_in_different_orders PASSED [ 61%]
+tests/integration/test_live_api.py::test_two_starts_at_the_same_moment_are_one_attempt PASSED [ 66%]
+tests/integration/test_live_api.py::test_the_review_shows_the_paper_the_student_had PASSED [ 72%]
+tests/integration/test_live_api.py::test_student_cannot_read_another_students_result PASSED [ 77%]
+tests/integration/test_live_api.py::test_csv_export PASSED               [ 83%]
+tests/integration/test_live_api.py::test_throttling_returns_429_under_a_burst PASSED [ 88%]
+tests/integration/test_live_api.py::test_admin_registration_rejects_a_wrong_code PASSED [ 94%]
+tests/integration/test_live_api.py::test_admin_role_cannot_be_self_assigned_without_a_code PASSED [100%]
+
+==================================== PASSES ====================================
+__________________ test_throttling_returns_429_under_a_burst ___________________
+----------------------------- Captured stdout call -----------------------------
+status counts: {401: 116, 429: 4}, of the 429s 4 because Lambda was full
+=========================== short test summary info ============================
+PASSED tests/integration/test_live_api.py::test_unauthenticated_request_is_rejected
+PASSED tests/integration/test_live_api.py::test_tampered_token_is_rejected
+PASSED tests/integration/test_live_api.py::test_garbage_token_is_rejected
+PASSED tests/integration/test_live_api.py::test_invalid_input_is_rejected_with_400
+PASSED tests/integration/test_live_api.py::test_duplicate_registration_conflicts
+PASSED tests/integration/test_live_api.py::test_wrong_password_is_401
+PASSED tests/integration/test_live_api.py::test_student_cannot_create_an_exam
+PASSED tests/integration/test_live_api.py::test_security_headers_are_returned
+PASSED tests/integration/test_live_api.py::test_the_exam_page_arrives_unchanged
+PASSED tests/integration/test_live_api.py::test_full_exam_lifecycle
+PASSED tests/integration/test_live_api.py::test_two_students_get_the_same_exam_in_different_orders
+PASSED tests/integration/test_live_api.py::test_two_starts_at_the_same_moment_are_one_attempt
+PASSED tests/integration/test_live_api.py::test_the_review_shows_the_paper_the_student_had
+PASSED tests/integration/test_live_api.py::test_student_cannot_read_another_students_result
+PASSED tests/integration/test_live_api.py::test_csv_export
+PASSED tests/integration/test_live_api.py::test_throttling_returns_429_under_a_burst
+PASSED tests/integration/test_live_api.py::test_admin_registration_rejects_a_wrong_code
+PASSED tests/integration/test_live_api.py::test_admin_role_cannot_be_self_assigned_without_a_code
+============================= 18 passed in 28.25s ==============================
+exit status: 0

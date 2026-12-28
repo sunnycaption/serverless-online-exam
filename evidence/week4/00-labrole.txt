@@ -1,0 +1,11 @@
+========================================================================
+ 00-labrole
+ Account ID : 471211072836
+ Region     : us-east-1
+ Stack      : serverless-online-exam-dev
+ UTC time   : 2026-12-28 12:10:00Z
+ Commit     : 87f32ab
+========================================================================
+arn:aws:iam::471211072836:role/LabRole trusts apigateway.amazonaws.com
+A trial API read s3://serverless-online-exam-code-471211072836-us-east-1/code/dev/auth-107c2bac04001fdd.zip with this role: HTTP 200
+exit status: 0

@@ -1,0 +1,56 @@
+========================================================================
+ 19-billing
+ Account ID : 471211072836
+ Region     : us-east-1
+ Stack      : serverless-online-exam-dev
+ UTC time   : 2026-12-28 13:07:54Z
+ Commit     : 9c0d65e
+========================================================================
+USD before the lab's credits. The last day is incomplete: AWS needs about 24 hours.
+2026-12-17	0.2598734766
+2026-12-18	0.135485153
+2026-12-19	0.135485153
+2026-12-20	0.135485153
+2026-12-21	0.135485153
+2026-12-22	0.135485153
+2026-12-23	1.0222688655
+2026-12-24	0.1516843734
+2026-12-25	0.1354874556
+2026-12-26	0.1354874556
+2026-12-27	0.1354874556
+2026-12-28	0.0225806444
+--- 2026-12-23: service, usage, USD, quantity
+AWS CloudFormation	USE1-Resource-Operation-Count	0	179
+AWS Cost Explorer	USE1-APIRequest	0.08	8
+AWS Key Management Service	us-east-1-KMS-Requests	0.002586	862
+AWS Lambda	Lambda-GB-Second	0	4402.5155058593
+AWS Lambda	Request	0	101106
+Amazon API Gateway	DataTransfer-Out-Bytes	0	0.0981826499
+Amazon API Gateway	USE1-ApiGatewayRequest	0.374094	106884
+Amazon DynamoDB	ReadRequestUnits	0.0305819375	244655.5
+Amazon DynamoDB	TimedStorage-ByteHrs	0	0.002532445
+Amazon DynamoDB	WriteRequestUnits	0.281509375	450415
+Amazon Simple Notification Service	DataTransfer-In-Bytes	0	0.0002308106
+Amazon Simple Notification Service	DataTransfer-Out-Bytes	0	0.0001388463
+Amazon Simple Notification Service	DeliveryAttempts-SMTP	0	47
+Amazon Simple Notification Service	Requests-Tier1	0	135
+Amazon Simple Queue Service	Requests-RBP	0	67470
+Amazon Simple Storage Service	DataTransfer-Out-Bytes	0	0.0032994907
+Amazon Simple Storage Service	Global-Bucket-Hrs-FreeTier	0	0.00268817
+Amazon Simple Storage Service	Requests-Annotation-Tier1	0.000015	3
+Amazon Simple Storage Service	Requests-Tier1	0.00033	66
+Amazon Simple Storage Service	Requests-Tier2	0.0000504	126
+Amazon Simple Storage Service	TimedStorage-ByteHrs	0.0000012866	0.00005594
+Amazon Simple Storage Service	USE1-USW2-AWS-In-Bytes	0	0.0043678778
+Amazon Simple Storage Service	USE1-USW2-AWS-Out-Bytes	0.000000177	0.0000088581
+AmazonCloudWatch	CW:AlarmMonitorUsage	0.038709672	0.387096721
+AmazonCloudWatch	CW:GMD-Metrics	0.00036	36
+AmazonCloudWatch	CW:MetricMonitorUsage	0.077419353	0.25806451
+AmazonCloudWatch	CW:Requests	0	1744
+AmazonCloudWatch	DashboardsUsageHour-Basic	0.0967741944	0.032258064
+AmazonCloudWatch	USE1-DataScanned-Bytes	0	0.00476497
+AmazonCloudWatch	USE1-TimedStorage-ByteHrs	0	0.00017412
+AmazonCloudWatch	USE1-VendedLog-Bytes	0.03911747	0.0782349399
+AmazonCloudWatch	USE2-CW:GMD-Metrics	0.00036	36
+AmazonCloudWatch	USW2-CW:GMD-Metrics	0.00036	36
+exit status: 0

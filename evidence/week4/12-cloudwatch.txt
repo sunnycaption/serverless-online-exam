@@ -1,0 +1,45 @@
+========================================================================
+ 12-cloudwatch
+ Account ID : 471211072836
+ Region     : us-east-1
+ Stack      : serverless-online-exam-dev
+ UTC time   : 2026-12-28 12:31:56Z
+ Commit     : 87f32ab
+========================================================================
+
+##### u200-warm-20261228T122300Z-cloudwatch.json
+==============================================================================
+ CloudWatch, 7 minutes, region us-east-1
+ Window: 12:23:00 to 12:30:00 UTC
+==============================================================================
+
+ All Lambda functions together (the lab allows 10)
+  peak concurrent executions               5.0
+
+ Submissions function
+  invocations                              3188.0
+  THROTTLES                                148.0
+  errors                                   0.0
+  peak concurrent executions               5.0
+  mean duration                            25.47 ms
+  p95 duration                             35.01 ms
+
+ API Gateway
+  requests                                 3336.0
+  4XX (includes 429 from the stage throttle) 25.0
+  5XX (includes a full Lambda)             148.0
+  p95 latency                              57.53 ms
+
+ Grading
+  worker invocations                       343.0
+  worker errors                            0.0
+  worker throttles                         0.0
+  messages queued                          1016.0
+  worst queue backlog                      1.0 s
+  DEAD LETTERS                             0.0
+
+ Server-side throttle rate for the submissions function:
+   148 throttled of 3336 offered = 4.44%
+
+ Wrote /home/cloudshell-user/tuan4/evidence/week4/u200-warm-20261228T122300Z-cloudwatch.json
+exit status: 0
