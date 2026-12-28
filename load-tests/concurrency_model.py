@@ -65,7 +65,8 @@ NOW = dict(tokens=1050, max_attempts=10, slots=5, service_scale=0.31, first_requ
 
 # At 200 users API Gateway returned next to no 429, so these runs are modelled without
 # its limits. evidence/week3/after/run2 is left out: at 1,000 users its grading queue was
-# the bottleneck.
+# the bottleneck. The load of 2026-12-28 came from CloudShell in the region of the API, so its
+# latency lacks the network time in OUTSIDE_LAMBDA and NEW_CONNECTION.
 MEASURED_RUNS = [
     {"name": "2026-12-17, 200 users", "evidence": "evidence/week2/load-u200/u200-", "papers": 250,
      "settings": dict(users=200, spawn_rate=20, tokens=250, max_attempts=1, slots=10)},
@@ -85,6 +86,8 @@ MEASURED_RUNS = [
      "settings": dict(NOW, users=500, spawn_rate=50, warm=True, route_limits=LIMITS_NOW)},
     {"name": "third run, 1000 warm", "evidence": "evidence/week3/after/u1000-warm-", "papers": 4917,
      "settings": dict(NOW, users=1000, spawn_rate=100, warm=True, route_limits=LIMITS_NOW)},
+    {"name": "2026-12-28, 200 warm", "evidence": "evidence/week4/u200-warm-", "papers": 1016,
+     "settings": dict(NOW, users=200, spawn_rate=20, warm=True, tokens=249)},
 ]
 
 

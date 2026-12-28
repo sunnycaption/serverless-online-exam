@@ -7,8 +7,9 @@ from test_validate_template import load_template
 model = load_script("load-tests/concurrency_model.py")
 WEEK2 = model.MEASURED_RUNS[0]["settings"]
 RAMP = model.MEASURED_RUNS[1]["settings"]  # 200 users on 2026-12-23
-# Week 2 is left out: most of its requests were quick "no attempt left" answers.
-FULL_PAPERS = model.MEASURED_RUNS[1:]
+# Left out: week 2, where most requests were quick "no attempt left" answers, and 2026-12-28,
+# whose load came from CloudShell next to the API and not from the lab's terminal.
+SAME_LATENCY = model.MEASURED_RUNS[1:-1]
 
 
 @pytest.mark.parametrize("run", model.MEASURED_RUNS, ids=lambda run: run["name"])
@@ -34,7 +35,7 @@ def test_ten_attempts_send_fewer_requests_than_one():
     assert ten < one
 
 
-@pytest.mark.parametrize("run", FULL_PAPERS, ids=lambda run: run["name"])
+@pytest.mark.parametrize("run", SAME_LATENCY, ids=lambda run: run["name"])
 def test_client_latency_matches_the_measured_percentiles(run):
     result, real = model.simulate(**run["settings"]), model.measured(run)
     assert result["p50Ms"] == pytest.approx(real["p50Ms"], rel=0.10)
