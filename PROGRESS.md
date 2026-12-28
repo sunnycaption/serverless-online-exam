@@ -1,11 +1,10 @@
 # Progress
 
 **Student:** Lê Thị Thanh Thúy — **Student ID:** 24110059
-**Last updated:** 2026-12-25
+**Last updated:** 2026-12-28
 **Repository:** https://github.com/sunnycaption/serverless-online-exam
 
 `VERIFIED` means it was run, and the output is in the file named beside it.
-`COMPLETED` means written and tested offline, but not yet run on AWS.
 
 ## Where things stand
 
@@ -14,25 +13,27 @@
 | Source code | VERIFIED | `python -m pytest tests/unit -q` |
 | CloudFormation template | VERIFIED: 13 validator rules, 8 deliberate errors all caught | `python infra/validate_template.py`, `python infra/mutation_test.py` |
 | Docker environment | VERIFIED in week 1 | `evidence/week1/docker-verification.txt` |
-| Deployment on AWS | VERIFIED on 17, 23 and 24 December, account 471211072836, us-east-1 | `evidence/week2/04-verify.txt`, `evidence/week3/after/02-verify.txt` |
-| Load tests with 200, 500 and 1,000 users | VERIFIED three times on 23 December | `evidence/week3/after/`, `after/run2/` and `load/`; `docs/load-test-plan.md` section 7 |
-| Alarm, SNS topic, e-mail | VERIFIED on 23 and 24 December | `evidence/week3/after/17-alarms.txt` and `alarm-fix/`, `evidence/week3/screenshots/` |
-| Cost of the load tests | VERIFIED; the bill for 23 December was still incomplete when it was read | `evidence/week3/after/14-measured-cost.txt`, `evidence/week3/after/19-billing.txt` |
-| 429 instead of 500 when Lambda is full | VERIFIED: no client received a 500 in the last two load tests | `evidence/week3/after/04-burst.txt`, `13-analysis.txt` |
+| Deployment on AWS | VERIFIED on 17, 23, 24 and 28 December, account 471211072836, us-east-1 | `evidence/week2/04-verify.txt`, `evidence/week3/after/02-verify.txt`, `evidence/week4/02-verify.txt` |
+| Load tests with 200, 500 and 1,000 users | VERIFIED three times on 23 December, with 200 users again on 28 December | `evidence/week3/after/`, `after/run2/` and `load/`, `evidence/week4/`; `docs/load-test-plan.md` section 7 |
+| Alarm, SNS topic, e-mail | VERIFIED on 23, 24 and 28 December | `evidence/week3/after/17-alarms.txt` and `alarm-fix/`, `evidence/week4/17-alarms.txt` |
+| Cost of the load tests | VERIFIED against the complete bill of 23 December | `evidence/week3/after/14-measured-cost.txt`, `evidence/week4/19-billing.txt`, `docs/cost-estimation.md` section 8 |
+| 429 instead of 500 when Lambda is full | VERIFIED: no client received a 500 in the last three load tests | `evidence/week3/after/04-burst.txt`, `13-analysis.txt`, `evidence/week4/13-analysis.txt` |
 | All functions together within 10 instances | VERIFIED: at most 7 at once | `evidence/week3/after/15-lambda-peak-all-functions.txt` |
 | New instances start faster | VERIFIED | `evidence/week3/after/16-start-up.txt` |
-| Grading keeps up with 1,000 users | VERIFIED: 95% of the papers graded within 1 s at 1,000 users, within 3 s at the other levels | `evidence/week3/after/11-load-1000-warm.txt` |
-| Exam page at `/app` | COMPLETED: 25 tests in Chrome against the real handlers, with AWS in memory | `tests/browser/`, `python tests/harness/local_server.py` |
-| `cleanup.sh --all`, which leaves nothing behind | COMPLETED: tested against a stand-in for the AWS CLI | `tests/unit/test_cleanup_script.py` |
-| Deleting the system and building it again on AWS | NOT STARTED | `scripts/run-week4.sh` |
-| Final report, demo video | NOT STARTED | |
+| Grading keeps up with 1,000 users | VERIFIED: 95% of the papers graded within 1 s at 1,000 users, within 3 s at the other levels; one that arrived alone took 28 s | `evidence/week3/after/11-load-1000-warm.txt`, `evidence/week4/23-one-paper-alone.txt` |
+| Exam page at `/app` | VERIFIED on 28 December; 25 tests in Chrome against the real handlers, with AWS in memory | `evidence/week4/screenshots/`, `tests/browser/` |
+| `cleanup.sh --all`, which leaves nothing behind | VERIFIED twice on 28 December | `evidence/week4/00-cleanup.txt`, `evidence/week4/22-final-cleanup.txt` |
+| Deleting the system and building it again on AWS | VERIFIED on 28 December | `evidence/week4/00-cleanup.txt`, `01-deploy.txt`, `02-verify.txt` |
+| Running on AWS now | nothing, since 14:24 UTC on 28 December | `evidence/week4/screenshots/04-final-cleanup.png` |
+| Final report, demo video | handed in separately | |
 
 The bugs found while running on AWS are in section 2 of each weekly report, handed in separately.
 
 ## Bugs found and fixed in week 4
 
 Building the page showed four faults in the API (commits `b1faec9` and `4386387`), reading
-the code once more before the lab run showed two others (`f81351d` and `57d0b37`).
+the code once more before the lab run showed two others (`f81351d` and `57d0b37`), and
+reading the transcripts after it one in a check (`f6f9715`).
 
 1. **An attempt that ran out did not count.** With one attempt allowed, a student could
    open the paper, let the time pass and open the next one, as often as they liked. Now
@@ -52,6 +53,10 @@ the code once more before the lab run showed two others (`f81351d` and `57d0b37`
 6. **A running paper could change.** After a question was added to an open exam, or the
    signing key was replaced, a student who opened the exam again saw another order than the
    one the grader went by. Now every paper follows the order stored at the start.
+7. **`verify.sh` printed `0 GSI` for every table.** The three indexes existed and were in
+   use, but the query left out `Table.`, so on AWS it found nothing to count. The stand-in
+   for the AWS CLI answered with the right number all the same, which is why no test failed.
+   Now the stand-in is as strict as AWS and a test asks for the numbers.
 
 ## Bugs found and fixed in week 1
 

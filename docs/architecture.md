@@ -130,7 +130,9 @@ the step a student does not need to wait for. Putting it behind a queue means:
 
 The cost is that results are eventually consistent from the student's point of
 view, which is why `/results` is a poll with an explicit `status` field rather
-than something that pretends to be synchronous.
+than something that pretends to be synchronous. While papers keep coming, the wait is
+about a second. A paper that arrives alone can wait up to 20 s for Lambda to look at the
+quiet queue (`docs/load-test-plan.md`, section 7).
 
 ## 4. Design decisions and the alternatives rejected
 

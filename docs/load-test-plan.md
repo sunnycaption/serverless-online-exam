@@ -57,6 +57,7 @@ measured run:
 | third run, 200 users, warm | 3,375 / 3,287 | +2.7% | 1,047 / 1,024 |
 | third run, 500 users | 8,385 / 8,347 | +0.5% | 2,558 / 2,558 |
 | third run, 1,000 users | 17,277 / 17,088 | +1.1% | 4,898 / 4,917 |
+| 2026-12-28, 200 users, warm, 249 accounts instead of 1,050 | 3,363 / 3,336 | +0.8% | 1,028 / 1,016 |
 
 The second run is missing because its grading queue was the bottleneck, and the model does
 not know that queue (section 7).
@@ -310,8 +311,9 @@ What it showed:
    in the queue was 1 s old. A few papers took longer, 13 s at most. They waited for Lambda
    to fetch them, not for the function: its longest call took 0.6 s, and while the two
    slowest papers waited, Lambda took nothing from the queue for 11.6 s
-   (`evidence/week3/after/22-slow-grading.txt`). Why it paused is not known. At 1,000 users,
-   with papers coming in all the time, none took longer than 3 s.
+   (`evidence/week3/after/22-slow-grading.txt`). They were the last of a wave, and nobody
+   else handed in during that time. On such a quiet queue Lambda can wait up to 20 s (see 28
+   December). At 1,000 users, with papers coming in all the time, none took longer than 3 s.
 3. **Most refusals fall into the first minute**, when Locust lets a tenth of the users start
    in each of ten seconds: 20 to 42% of the requests of that minute. Starting the instances
    beforehand changes little (142 refusals with new instances, 135 with warm ones), because
@@ -331,6 +333,35 @@ What it showed:
    (1.08% at 1,000 users with 10 instances: 7 ms). What the instance does in that time was
    not measured. Counting it in, 1% is reached at 41 to 47 requests per second, which is 760
    to 880 users. On average 1.4 of the 5 instances are then busy.
+
+### 2026-12-28: 200 users on the system built from nothing
+
+The system had just been deleted and deployed again. The load came from CloudShell in
+us-east-1, next to the API. On 23 December it came from the lab's terminal in us-west-2 (the
+bill of that day lists S3 traffic between the two regions). Files: `evidence/week4/`.
+
+| Simulated users | Requests | req/s | 429 from route limits | 429, Lambda full | HTTP 500 | Papers lost | p50 ms | p95 ms | p99 ms |
+|---|---|---|---|---|---|---|---|---|---|
+| 200, warm | 3,336 | 11.1 | 0 | 148 | 0 | 0 | 48 | 60 | 95 |
+
+| Simulated users | Invocations | Throttles | Server throttle rate | Peak concurrency | Mean duration | p95 duration | Papers | Submitted to graded, p50 / p95 / max | Dead letters |
+|---|---|---|---|---|---|---|---|---|---|
+| 200, warm | 3,188 | 148 | 4.4% | 5 | 25 ms | 35 ms | 1,016 | 1 / 3 / 19 s | 0 |
+
+1. **The rebuilt system behaves like the old one.** Lambda refused 148 requests, all in the
+   first minute; on 23 December it was 135. The latency that API Gateway measures itself is the
+   same, p95 57.5 ms and 57.1 ms.
+2. **The client waited less only because it was closer**, 48 ms instead of 110 ms in the median.
+3. **A paper that arrives alone waits longer than one in a crowd.** Later that day one student
+   handed in a paper on the exam page while nobody else did, and saw the mark after 28 s
+   (`evidence/week4/23-one-paper-alone.txt`): 20.2 s in the queue, 0.4 s until a new instance
+   had started, 0.1 s of grading, 7.4 s until the page asked again. AWS
+   [documents the first part](https://docs.aws.amazon.com/lambda/latest/dg/with-sqs.html): with
+   a batching window, Lambda can leave a queue with very little traffic alone for up to 20 s,
+   even if the window is shorter. The window of 1 s is there because more than 10 papers per
+   batch [require one](https://docs.aws.amazon.com/lambda/latest/api/API_CreateEventSourceMapping.html),
+   and batches of 10 could not keep up with 1,000 users (second run). In an exam the papers
+   arrive together, so the batches stay. The 19 s above fit the same explanation.
 
 ## 8. Pitfalls
 

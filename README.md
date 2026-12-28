@@ -14,10 +14,11 @@ queue. Staff export cohort results as CSV from S3.
 
 **Repository:** https://github.com/sunnycaption/serverless-online-exam
 
-**Status:** week 4 of 4. The platform runs on AWS and was load-tested with 200, 500
-and 1,000 simulated users on 2026-12-23. The exam page and the complete clean-up are
-new: tested offline, not yet run on AWS. [`PROGRESS.md`](PROGRESS.md) lists what has
-been run, where the output is, and what is still open.
+**Status:** week 4 of 4. The platform was load-tested on AWS with 200, 500 and 1,000
+simulated users on 2026-12-23. On 2026-12-28 it was deleted, built again from nothing,
+tested together with the new exam page, and deleted for good, so nothing of it runs on
+AWS any more. [`PROGRESS.md`](PROGRESS.md) lists what has been run and where the output
+is, [`docs/deployment-guide.md`](docs/deployment-guide.md) how to build it again.
 
 ---
 
@@ -76,7 +77,7 @@ API Gateway REST  -- stage limit 100 req/s; start, submit, results 40 req/s each
 | Monitoring | CloudWatch + SNS | 12 alarms, 1 dashboard |
 | IaC | **plain CloudFormation** | no SAM CLI needed; creates no IAM resources |
 | Auth | self-implemented JWT HS256 | no Cognito; stdlib `hmac` only |
-| Tests | pytest | 398 tests run offline, 25 use the page in Chrome, 18 need a live stack |
+| Tests | pytest | 399 tests run offline, 25 use the page in Chrome, 18 need a live stack |
 | Load | Locust | plus a capacity model checked against every measured run |
 
 **Zero runtime dependencies.** The functions import only the Python standard
@@ -157,21 +158,21 @@ docker compose run --rm validate
 
 | Requirement | Where it is met | Evidence |
 |---|---|---|
-| API Gateway, Lambda, DynamoDB, SQS, S3, CloudWatch | `infra/template-week1.yaml` | deployed: `evidence/week3/after/01-deploy.txt`, 41 of 41 checks in `evidence/week3/after/02-verify.txt` |
+| API Gateway, Lambda, DynamoDB, SQS, S3, CloudWatch | `infra/template-week1.yaml` | deployed: `evidence/week4/01-deploy.txt`, 43 of 43 checks in `evidence/week4/02-verify.txt` |
 | Self-implemented JWT, no Cognito | `src/common/jwt_auth.py` | 53 tests, also checked against PyJWT |
 | At most 10 concurrent Lambda instances | reserved concurrency of the five functions adds up to 10; the validator rejects more | at most 7 at once under load: `evidence/week3/after/15-lambda-peak-all-functions.txt` |
-| Question bank | `questions` table, `POST /exams/{id}/questions` | `evidence/week3/after/05-integration-tests.txt` |
-| SQS grading | `src/grading/handler.py`, dead-letter queue, idempotent, partial batch failure | 9,525 papers in the last load tests, none in the dead-letter queue: `evidence/week3/after/12-cloudwatch.txt` |
-| CSV score report on S3 | `src/reports/handler.py` | `evidence/week3/after/05-integration-tests.txt` |
-| Load test beyond 200 users, measure throttling | `load-tests/` | `evidence/week3/after/`, `docs/load-test-plan.md` section 7 |
-| CloudWatch alarms on throttles and errors with SNS | 12 alarms in the template | `evidence/week3/after/17-alarms.txt`, e-mail in `evidence/week3/after/alarm-fix/06-alarm-email.png` |
-| Hardened JWT and input validation on every endpoint | `docs/security.md` | `evidence/week3/after/05-integration-tests.txt`, `06-expired-token.txt` |
-| Cost of the load test and at larger scale | `scripts/measured_cost.py`, `docs/cost-estimation.md` | `evidence/week3/after/14-measured-cost.txt`, `evidence/week3/after/19-billing.txt` |
+| Question bank | `questions` table, `POST /exams/{id}/questions` | `evidence/week4/05-integration-tests.txt` |
+| SQS grading | `src/grading/handler.py`, dead-letter queue, idempotent, partial batch failure | 9,525 papers in the last load tests of 23 December, none in the dead-letter queue: `evidence/week3/after/12-cloudwatch.txt` |
+| CSV score report on S3 | `src/reports/handler.py` | `evidence/week4/05-integration-tests.txt` |
+| Load test beyond 200 users, measure throttling | `load-tests/` | `evidence/week3/after/`, `evidence/week4/`, `docs/load-test-plan.md` section 7 |
+| CloudWatch alarms on throttles and errors with SNS | 12 alarms in the template | `evidence/week4/17-alarms.txt`, e-mail in `evidence/week3/after/alarm-fix/06-alarm-email.png` |
+| Hardened JWT and input validation on every endpoint | `docs/security.md` | `evidence/week4/05-integration-tests.txt`, `evidence/week3/after/06-expired-token.txt` |
+| Cost of the load test and at larger scale | `scripts/measured_cost.py`, `docs/cost-estimation.md` | `evidence/week3/after/14-measured-cost.txt`, `evidence/week4/19-billing.txt` |
 | Docker environment | `Dockerfile`, `docker-compose.yml` | `evidence/week1/docker-verification.txt` |
 | us-east-1 / us-west-2 only | `deploy.sh` refuses any other region | `evidence/week3/after/01-deploy.txt` |
 | LabRole, no IAM users or roles | validator rejects any IAM resource | `python3 infra/validate_template.py` |
 | `Project` / `Owner` tags | validator requires both on every taggable resource | `python3 infra/validate_template.py` |
-| Resources deleted after use | `infra/cleanup.sh`, with `--all` nothing stays | not yet run on AWS, `tests/unit/test_cleanup_script.py` |
+| Resources deleted after use | `infra/cleanup.sh`, with `--all` nothing stays | `evidence/week4/22-final-cleanup.txt`, `evidence/week4/screenshots/04-final-cleanup.png` |
 | Weekly worklog with hours | `WORKLOG.md` | weeks 1 to 3 |
 | Architecture diagram | `docs/diagrams/architecture.{svg,png,pdf}` | |
 
@@ -180,8 +181,8 @@ docker compose run --rm validate
 * **Every HTTP 500 under load was a request Lambda refused, not an error in the
   code.** In the runs that had 500s, their number equals Lambda's `Throttles`, and
   Lambda's own `Errors` is 0. API Gateway hides the refusal behind a 500. The
-  template now turns it into `429 SERVER_BUSY`, and in the last two load tests no
-  client received a 500.
+  template now turns it into `429 SERVER_BUSY`, and in the three load tests since then
+  no client received a 500.
 * **Refusals come from people arriving at the same moment, not from cold starts.**
   Twenty students starting at once do not fit into five instances, however fast those
   are: Lambda refused 142 requests with new instances and 135 with warm ones.
@@ -192,6 +193,9 @@ docker compose run --rm validate
 * **Removing one limit uncovered the next.** With a faster exam function, grading could
   not keep up with 1,000 users: 95% of the papers were graded within 42 s. Since it has
   1,024 MB and takes up to 100 papers at a time, it is 1 s.
+* **A paper that arrives alone waits longer than one in a crowd.** Taking papers in batches
+  means that Lambda can leave a quiet queue alone for up to 20 s. A single student waited
+  28 s for the mark.
 * **Watching the system costs more than using it.** A day without any use costs
   $0.1355, all of it for the alarms and the dashboard. One graded paper costs
   $0.000026 in requests, compute and storage calls.
