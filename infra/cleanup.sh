@@ -9,6 +9,8 @@
 #        ./infra/cleanup.sh --all   those as well, then every service is asked what is
 #                                   left. Can be repeated after an interruption.
 set -euo pipefail
+# Git Bash on Windows would pass /aws/lambda/... on as C:/.../aws/lambda/...
+export MSYS_NO_PATHCONV=1
 
 ALL="${1:-}"
 [[ -z "${ALL}" || "${ALL}" == --all ]] || { echo "Unknown option: ${ALL}" >&2; exit 2; }

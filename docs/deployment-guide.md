@@ -92,7 +92,7 @@ What that confirmed:
 * `verify.sh` runs all fourteen sections without a shell error.
 
 `cleanup.sh` and `run-week4.sh` were run in the same way. The regression tests keep this
-true. They need Linux and are skipped on Windows:
+true. Those of `deploy.sh` and `run-week4.sh` need Linux and are skipped on Windows:
 
 ```bash
 python3 -m pytest tests/unit/test_deploy_script.py tests/unit/test_cleanup_script.py \
