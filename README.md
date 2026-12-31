@@ -173,7 +173,7 @@ docker compose run --rm validate
 | LabRole, no IAM users or roles | validator rejects any IAM resource | `python3 infra/validate_template.py` |
 | `Project` / `Owner` tags | validator requires both on every taggable resource | `python3 infra/validate_template.py` |
 | Resources deleted after use | `infra/cleanup.sh`, with `--all` nothing stays | `evidence/week4/22-final-cleanup.txt`, `evidence/week4/screenshots/04-final-cleanup.png` |
-| Weekly worklog with hours | `WORKLOG.md` | weeks 1 to 3 |
+| Weekly worklog with hours | `WORKLOG.md` | weeks 1 to 4 |
 | Architecture diagram | `docs/diagrams/architecture.{svg,png,pdf}` | |
 
 ## Main findings

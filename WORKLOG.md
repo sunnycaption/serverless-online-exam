@@ -58,6 +58,21 @@ Hours as in the week 3 report.
 
 ---
 
+## Week 4 — overall testing, cost optimization, resource cleanup, report and demo
+
+Hours as in the week 4 report.
+
+| Date | Task | Hours | Status | Evidence |
+|---|---|---|---|---|
+| 2026-12-25 | Exam page; API faults found while building it | 2.0 | VERIFIED | commits `a564038`, `53937ce`, `b1faec9`, `4386387`, `f81351d`, `57d0b37` |
+| 2026-12-28 | Delete everything, build it again from the repository, test it on the Learner Lab | 1.0 | VERIFIED | commits `f6e9264`, `40bb0c8`, `evidence/week4/00-cleanup.txt`, `evidence/week4/03-unit-tests.txt`, `evidence/week4/05-integration-tests.txt` |
+| 2026-12-28 | Load test with 200 users, test alarm, complete bill of 23 December | 2.0 | VERIFIED | commits `11f364d`, `50fb174`, `evidence/week4/13-analysis.txt`, `evidence/week4/17-alarms.txt`, `evidence/week4/19-billing.txt` |
+| 2026-12-28 | Trial exam, demo recording, final clean-up | 1.0 | VERIFIED | `evidence/week4/23-one-paper-alone.txt`, `evidence/week4/22-final-cleanup.txt`, `evidence/week4/screenshots/` |
+| 2026-12-28 to 31 | Week 4 report, draft of the final report | 2.0 | COMPLETED | `evidence/week4/` |
+| | **Week 4 total** | **8.0** | | |
+
+---
+
 ## Hours summary
 
 | Week | Hours | Minimum required |
@@ -65,4 +80,5 @@ Hours as in the week 3 report.
 | 1 | 8 | 8 |
 | 2 | 11 | 8 |
 | 3 | 10 | 8 |
-| **Total so far** | **29** | **24** |
+| 4 | 8 | 8 |
+| **Total** | **37** | **32** |
